@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:16
+    container_name: samantha-db
+    environment:
+      POSTGRES_DB: receptionist
+      POSTGRES_USER: receptionist
+      # Local dev only: no password file and no real secret in this repo.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      # Bound to loopback so the DB is not reachable from other machines.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U receptionist -d receptionist"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: samantha-livekit
+    command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "7882:7882/udp"
+    restart: unless-stopped
+
+volumes:
+  pgdata:

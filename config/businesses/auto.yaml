@@ -1,0 +1,36 @@
+business:
+  name: "TorqueWorks Auto"
+  type: auto repair shop
+  timezone: Asia/Kolkata
+  languages: [en, hi]
+  hours:
+    mon-sat: "08:00-19:00"
+    sun: "09:00-14:00"
+
+services:
+  - name: General service
+    duration_minutes: 60
+    price_inr: 2499
+  - name: Oil and filter change
+    duration_minutes: 30
+    price_inr: 999
+  - name: Brake inspection
+    duration_minutes: 30
+    price_inr: 599
+  - name: Wheel alignment
+    duration_minutes: 45
+    price_inr: 899
+  - name: AC check and recharge
+    duration_minutes: 60
+    price_inr: 1499
+
+faqs:
+  - question: Do you work on all car brands?
+    answer: "Yes, we service all major car and two-wheeler brands."
+  - question: Do I need an appointment for a service?
+    answer: "Booking ahead is recommended so we can reserve a bay and a technician for you."
+  - question: How long does a general service take?
+    answer: "A general service usually takes about an hour, and we will call you if anything else needs attention."
+
+handoff_message: "Let me connect you with our service advisor who can help with that."
+tone: "Straightforward, friendly, and efficient. Ask one question at a time and reply in 1-2 short spoken sentences."

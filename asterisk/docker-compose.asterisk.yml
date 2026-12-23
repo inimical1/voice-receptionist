@@ -1,0 +1,15 @@
+# Optional local Asterisk PBX container for ₹0 softphone demos (Linphone / Zoiper on Wi-Fi).
+# Run with: docker compose -f asterisk/docker-compose.asterisk.yml up -d
+services:
+  asterisk:
+    image: andrius/asterisk:latest
+    container_name: samantha-asterisk
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "5060:5060/udp"
+      - "10000-10020:10000-10020/udp"
+    volumes:
+      - ./pjsip.conf:/etc/asterisk/pjsip.conf:ro
+      - ./extensions.conf:/etc/asterisk/extensions.conf:ro
+    restart: unless-stopped

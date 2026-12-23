@@ -1,0 +1,33 @@
+business:
+  name: "Hearthstone Realty"
+  type: real estate agency
+  timezone: Asia/Kolkata
+  languages: [en, hi]
+  hours:
+    mon-sat: "09:30-19:00"
+    sun: "10:00-14:00"
+
+services:
+  - name: Property viewing
+    duration_minutes: 45
+    price_inr: 0
+  - name: Buyer consultation
+    duration_minutes: 30
+    price_inr: 0
+  - name: Seller valuation
+    duration_minutes: 30
+    price_inr: 0
+  - name: Rental enquiry visit
+    duration_minutes: 30
+    price_inr: 0
+
+faqs:
+  - question: Do you charge for viewings?
+    answer: "Property viewings and consultations are free for buyers and renters."
+  - question: Which areas do you cover?
+    answer: "We cover the city and surrounding suburbs within a 30 kilometre radius."
+  - question: How soon can I view a property?
+    answer: "Most viewings can be arranged within 24 to 48 hours of booking."
+
+handoff_message: "Let me connect you with one of our property advisors who can help with that."
+tone: "Friendly, professional, and concise. Ask one question at a time and reply in 1-2 short spoken sentences."

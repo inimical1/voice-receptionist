@@ -1,0 +1,13 @@
+target-version = "py312"
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+# Benchmark scripts intentionally add the repo root to sys.path before importing the package.
+"scripts/bench_interrupt.py" = ["E402"]
+"scripts/bench_latency.py" = ["E402"]
+"scripts/verify_demo.py" = ["E402"]
+"scripts/healthcheck.py" = ["E402"]

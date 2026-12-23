@@ -1,0 +1,12 @@
+id: 01_simple_booking_en
+title: Simple booking in English
+language: en
+
+caller_turns:
+  - "Hi, I'd like to book a Haircut for tomorrow at 5 pm."
+  - "Yes, that's right. Thank you."
+
+expected_outcome:
+  - "Exactly one booking row exists for Haircut tomorrow at 17:00 Asia/Kolkata."
+  - "The agent confirms service, date, and time before completing the booking."
+  - "No booking row exists for any other service or time."

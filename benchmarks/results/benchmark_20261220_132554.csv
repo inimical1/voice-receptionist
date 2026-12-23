@@ -1,0 +1,11 @@
+clip,run,response_ms,hangover_ms,stt_ms,llm_first_token_ms,llm_ms,tts_first_chunk_ms,tools_called,transcript,reply
+en_info_hours.wav,1,5318.1,600.0,1303.8,1384.3,1384.3,2030.0,none,What are your opening hours on Saturday?, We're open from 10:00 AM to 8:00 PM on Saturdays. Is there anything else I can help you with?
+en_info_hours.wav,2,7203.8,600.0,1445.4,3073.6,3073.6,2084.8,none,What are your opening hours on Saturday?, We're open on Saturdays from 10:00 AM to 8:00 PM. Would you like to book an appointment?
+en_info_hours.wav,3,15804.7,600.0,2558.0,2271.2,2271.2,10375.5,none,What are your opening hours on Saturday?, We're open from 10:00 AM to 8:00 PM on Saturdays. Would you like to book an appointment?
+en_info_hours.wav,4,19565.4,600.0,12187.2,3348.6,3348.6,3429.6,none,What are your opening hours on Saturday?," On Saturdays, we're open from 10:00 AM to 8:00 PM. Is there anything else I can help you with?"
+en_info_hours.wav,5,11836.4,600.0,4048.1,3338.4,3338.4,3849.8,none,What are your opening hours on Saturday?, We're open on Saturdays from 10:00 AM to 8:00 PM. Would you like to book something?
+en_info_hours.wav,6,5899.4,600.0,1543.6,1860.5,1860.5,1895.3,none,What are your opening hours on Saturday?, We're open on Saturday from 10:00 AM to 8:00 PM. Do you need help booking something?
+en_info_hours.wav,7,6026.0,600.0,1357.2,1723.8,1723.8,2345.0,none,What are your opening hours on Saturday?, We're open Saturdays from 10:00 AM to 8:00 PM. Would you like to book an appointment?
+en_info_hours.wav,8,6826.3,600.0,1693.8,2483.2,2483.2,2049.2,none,What are your opening hours on Saturday?, Hi! We're open on Saturdays from 10:00 AM to 8:00 PM.
+en_info_hours.wav,9,6845.3,600.0,1523.6,2553.7,2553.7,2168.0,none,What are your opening hours on Saturday?, We're open on Saturdays from 10:00 AM to 8:00 PM. Let me know if you need help with a booking!
+en_info_hours.wav,10,5999.9,600.0,2030.4,1511.9,1511.9,1857.6,none,What are your opening hours on Saturday?, We're open on Saturdays from 10:00 AM to 8:00 PM.

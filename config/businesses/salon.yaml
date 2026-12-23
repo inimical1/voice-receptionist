@@ -1,0 +1,40 @@
+business:
+  name: "Samantha Salon"
+  type: salon
+  timezone: Asia/Kolkata
+  languages: [en, hi, ta]
+  hours:
+    mon-sat: "10:00-20:00"
+    sun: "11:00-18:00"
+
+services:
+  - name: Haircut
+    duration_minutes: 30
+    price_inr: 400
+  - name: Beard trim
+    duration_minutes: 20
+    price_inr: 200
+  - name: Facial
+    duration_minutes: 60
+    price_inr: 1200
+  - name: Manicure
+    duration_minutes: 45
+    price_inr: 600
+  - name: Hair colour
+    duration_minutes: 90
+    price_inr: 2500
+
+faqs:
+  - question: Do you take walk-ins?
+    answer: "Walk-ins are welcome subject to availability, though booking ahead is recommended."
+  - question: What is your cancellation policy?
+    answer: "You can cancel or reschedule up to 2 hours before your appointment without a charge."
+  - question: What payment methods do you accept?
+    answer: "We accept cash, UPI, and cards."
+  - question: Is there parking available?
+    answer: "There is street parking nearby; please allow a few extra minutes during peak hours."
+  - question: Do you offer bridal packages?
+    answer: "Yes, we offer bridal packages. Ask for the bridal specialist and we will share details and availability."
+
+handoff_message: "Let me connect you with a member of the salon team who can help with that."
+tone: "Warm, friendly, and concise; reply in the caller's language and repeat back the service, date, and time before booking."

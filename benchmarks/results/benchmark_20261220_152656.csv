@@ -1,0 +1,11 @@
+clip,run,response_ms,hangover_ms,stt_ms,llm_first_token_ms,llm_ms,tts_first_chunk_ms,tools_called,transcript,reply
+en_info_hours.wav,1,2669.3,460.0,389.0,206.6,206.6,1613.7,none,What are your opening hours on Saturday?,Saturday को हम सुबह 10:00 से रात 8:00 बजे तक खुले रहते हैं। और कुछ जानना है?
+en_info_hours.wav,2,2351.7,460.0,295.8,311.5,311.5,1284.4,none,What are your opening hours on Saturday?,शनिवार को हम सुबह 10:00 बजे से रात 8:00 बजे तक खुले रहते हैं।
+en_info_hours.wav,3,2849.5,460.0,446.6,236.6,236.6,1706.3,none,What are your opening hours on Saturday?,शनिवार को हम सुबह 10:00 बजे से रात 8:00 बजे तक खुले रहते हैं। क्या आपको कोई अपॉइंटमेंट बुक करना है?
+en_info_hours.wav,4,2999.1,460.0,390.3,224.9,224.9,1923.9,none,What are your opening hours on Saturday?,हम शनिवार को सुबह 10:00 बजे से रात 8:00 बजे तक खुले रहते हैं। और कुछ जानकारी चाहिए?
+en_info_hours.wav,5,3078.2,460.0,651.3,286.3,286.3,1680.7,none,What are your opening hours on Saturday?,Saturday को हम सुबह 10:00 से रात 8:00 बजे तक खुले रहते हैं। क्या मैं आपकी कोई appointment बुक कर दूँ?
+en_info_hours.wav,6,2918.7,460.0,320.8,232.2,232.2,1905.6,none,What are your opening hours on Saturday?,Saturday को हम सुबह 10:00 से रात 8:00 बजे तक खुले रहते हैं। क्या मैं आपकी कोई appointment book कर दूँ?
+en_info_hours.wav,7,4520.2,460.0,1897.2,631.1,631.1,1531.9,none,What are your opening hours on Saturday?,हम शनिवार को सुबह 10:00 बजे से रात 8:00 बजे तक खुले रहते हैं। और कुछ जानकारी चाहिए?
+en_info_hours.wav,8,2770.3,460.0,519.1,297.2,297.2,1494.1,none,What are your opening hours on Saturday?,शनिवार को हम सुबह 10:00 से रात 8:00 बजे तक खुले रहते हैं। और कोई जानकारी चाहिए?
+en_info_hours.wav,9,3002.5,460.0,428.1,242.0,242.0,1872.4,none,What are your opening hours on Saturday?,हम शनिवार को सुबह 10:00 से रात 8:00 बजे तक खुले रहते हैं। क्या आपको कोई appointment बुक करनी है?
+en_info_hours.wav,10,2537.1,460.0,440.2,242.4,242.4,1394.4,none,What are your opening hours on Saturday?,हम शनिवार को सुबह 10:00 से रात 8:00 बजे तक खुले रहते हैं। और कोई जानकारी चाहिए?

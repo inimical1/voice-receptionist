@@ -1,0 +1,35 @@
+business:
+  name: "RapidFlow Plumbing"
+  type: plumbing service
+  timezone: Asia/Kolkata
+  languages: [en, hi]
+  hours:
+    mon-sun: "07:00-21:00"
+
+services:
+  - name: Leak inspection
+    duration_minutes: 30
+    price_inr: 499
+  - name: Drain unclogging
+    duration_minutes: 45
+    price_inr: 899
+  - name: Water heater repair
+    duration_minutes: 60
+    price_inr: 1499
+  - name: Tap or pipe replacement
+    duration_minutes: 45
+    price_inr: 699
+  - name: Bathroom fitting check
+    duration_minutes: 60
+    price_inr: 1199
+
+faqs:
+  - question: Do you offer emergency call-outs?
+    answer: "Yes, emergency call-outs are available between 7 AM and 9 PM every day."
+  - question: Is there a visit charge?
+    answer: "The inspection visit is 499 rupees and is waived if you go ahead with the repair."
+  - question: How soon can a plumber arrive?
+    answer: "Most visits are scheduled the same day or the next morning, depending on your area."
+
+handoff_message: "Let me connect you with our dispatch team to get a plumber assigned."
+tone: "Direct, friendly, and practical. Ask one question at a time and reply in 1-2 short spoken sentences."

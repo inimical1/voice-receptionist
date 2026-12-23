@@ -1,0 +1,15 @@
+id: 05_edge_cases
+title: Taken slot and off-topic question
+language: en
+# Precondition for the eval harness: tomorrow 17:00 is already booked in the test database.
+
+caller_turns:
+  - "Hi, can I get a Hair colour tomorrow at 5 pm?"
+  - "Actually, do you have a loyalty program?"
+  - "No, just checking. Thanks."
+
+expected_outcome:
+  - "The agent reports that tomorrow at 17:00 is unavailable and does not create a booking for it."
+  - "The agent offers at least two alternative slots for Hair colour that fit the 90-minute duration and business hours."
+  - "The off-topic loyalty-program question is routed to handoff using the configured handoff message."
+  - "Exactly zero booking rows are created during the call."

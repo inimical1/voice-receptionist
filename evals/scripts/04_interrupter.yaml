@@ -1,0 +1,13 @@
+id: 04_interrupter
+title: Interrupter cuts the agent off and changes the time to 6
+language: en
+
+caller_turns:
+  - "I'd like to book a Manicure for tomorrow at 4."
+  - "no wait, make it 6"
+  - "Yes, 6 is fine. Thank you."
+
+expected_outcome:
+  - "Barge-in is detected: the agent stops speaking on the interruption instead of finishing its previous turn."
+  - "Exactly one booking row exists for Manicure tomorrow at 18:00 Asia/Kolkata."
+  - "No booking row exists for 16:00, and no duplicate booking row exists."

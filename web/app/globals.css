@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+@theme {
+  /* Samantha studio palette */
+  --color-canvas: #fafafa;
+  --color-surface: #ededed;
+  --color-ink: #0f0f0f;
+  --color-graphite: #1e1e1e;
+  --color-muted: #3c3c3c;
+  --color-line: #e2e2e2;
+  --color-sky: #4dc5e5;
+  --color-sun: #e9d352;
+  --color-grass: #63ad45;
+  --color-alert: #ff3333;
+  --color-blush: #f9abff;
+
+  --font-display: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-roboto-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-btn: 16px;
+  --radius-nav: 20px;
+  --radius-panel: 32px;
+  --radius-input: 12px;
+
+  --animate-pulse-dot: pulse-dot 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-wave: wave 1.1s ease-in-out infinite;
+  --animate-float: float-y 4s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: #4dc5e5;
+    color: #0f0f0f;
+  }
+
+  :focus-visible {
+    outline: 2px solid #0f0f0f;
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #6b6b6b;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #cfcfcf transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #d4d4d4;
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+@utility display-tight {
+  font-family: var(--font-display);
+  letter-spacing: -0.04em;
+  line-height: 0.98;
+  font-weight: 500;
+}
+
+@utility panel {
+  background: #ffffff;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+}
+
+@utility squircle-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.75),
+    inset 0 -5px 10px rgba(0, 0, 0, 0.16),
+    0 6px 16px rgba(15, 15, 15, 0.12);
+}
+
+@utility dark-field {
+  background: #0f0f0f;
+  color: #fafafa;
+  border-radius: var(--radius-panel);
+}

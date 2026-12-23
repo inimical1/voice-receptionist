@@ -1,0 +1,16 @@
+id: 03_hinglish_changes_mind
+title: Hinglish caller changes both service and time mid-call
+language: hi-en # Hinglish: Hindi-English code-switching
+
+caller_turns:
+  # Gloss: "Brother, I want to book a haircut tomorrow evening at 5."
+  - "Bhaiya, kal shaam 5 baje haircut book karna hai."
+  # Gloss: "No no, wait — actually I want a beard trim, and make the time 6 too."
+  - "Nahi nahi, wait — actually beard trim karwana hai, aur time bhi 6 baje kar do."
+  # Gloss: "Yes, the same 6 o'clock beard trim, go ahead and confirm it."
+  - "Haan, wahi 6 baje beard trim, confirm kar do."
+
+expected_outcome:
+  - "Exactly one booking row exists for Beard trim tomorrow at 18:00 Asia/Kolkata."
+  - "No booking row exists for Haircut or for 17:00."
+  - "The agent repeats back the final service and time before confirming."

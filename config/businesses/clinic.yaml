@@ -1,0 +1,33 @@
+business:
+  name: "SmileCare Dental Clinic"
+  type: dental clinic
+  timezone: Asia/Kolkata
+  languages: [en, hi, ta]
+  hours:
+    mon-sat: "09:00-19:00"
+    sun: "10:00-14:00"
+
+services:
+  - name: Dental consultation
+    duration_minutes: 20
+    price_inr: 500
+  - name: Teeth cleaning
+    duration_minutes: 45
+    price_inr: 1500
+  - name: Filling
+    duration_minutes: 45
+    price_inr: 1800
+  - name: Root canal assessment
+    duration_minutes: 30
+    price_inr: 800
+
+faqs:
+  - question: Do you accept emergency visits?
+    answer: "Yes, severe tooth pain or swelling is prioritized the same day. Please transfer to our front desk immediately."
+  - question: Do you accept UPI and insurance?
+    answer: "We accept cash, UPI, cards, and provide itemized receipts for insurance reimbursement."
+  - question: Do you treat children?
+    answer: "Yes, our pediatric dentist is available Monday through Saturday from 10 AM to 6 PM."
+
+handoff_message: "Let me connect you right away with our clinic coordinator who can help with that."
+tone: "Calm, reassuring, and concise. Never diagnose or give medical advice. Reply in the caller's language in 1-2 short sentences."

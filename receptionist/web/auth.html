@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign In — Samantha</title>
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <div class="login-overlay" style="position: static; min-height: 100vh; background: var(--bg); padding: 24px;">
+    <div class="login-card" style="width: min(440px, 94vw); gap: 14px;">
+      <div class="brand" style="padding: 0;">
+        <span class="brand-dot"></span>
+        <div>
+          <div class="brand-title">Samantha Studio</div>
+          <div class="brand-sub">Build &amp; manage your own AI phone desk</div>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 8px;">
+        <button id="tab-login" type="button" class="btn btn-primary" style="flex: 1;">Sign In</button>
+        <button id="tab-register" type="button" class="btn btn-ghost" style="flex: 1;">Create Account</button>
+      </div>
+
+      <form id="login-form" style="display: flex; flex-direction: column; gap: 10px;">
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted);">
+          Email
+          <input id="login-email" type="email" placeholder="owner@yourbusiness.com" required autocomplete="email">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted);">
+          Password
+          <input id="login-password" type="password" placeholder="Your password" required autocomplete="current-password">
+        </label>
+        <p id="login-error" class="error-text"></p>
+        <button type="submit" class="btn btn-primary">Sign In to Dashboard</button>
+      </form>
+
+      <form id="register-form" class="hidden" style="display: flex; flex-direction: column; gap: 10px;">
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted);">
+          Full Name
+          <input id="reg-name" type="text" placeholder="Your name" required autocomplete="name">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted);">
+          Email
+          <input id="reg-email" type="email" placeholder="owner@yourbusiness.com" required autocomplete="email">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted);">
+          Password (min 6 characters)
+          <input id="reg-password" type="password" minlength="6" placeholder="Create a password" required autocomplete="new-password">
+        </label>
+        <p id="reg-error" class="error-text"></p>
+        <button type="submit" class="btn btn-primary">Create Account &amp; Build Receptionist</button>
+      </form>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 6px; border-top: 1px solid var(--border);">
+        <a href="/" class="muted" style="font-size: 13px; text-decoration: none;">← Browse as Guest</a>
+        <a href="/admin" class="muted" style="font-size: 13px; text-decoration: none;">Admin Console</a>
+      </div>
+    </div>
+  </div>
+  <script src="/auth.js"></script>
+</body>
+</html>

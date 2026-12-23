@@ -1,0 +1,30 @@
+business:
+  name: "Spice Courtyard Kitchen"
+  type: restaurant
+  timezone: Asia/Kolkata
+  languages: [en, hi, ta]
+  hours:
+    mon-fri: "12:00-23:00"
+    sat-sun: "11:00-23:30"
+
+services:
+  - name: Table for 2
+    duration_minutes: 60
+    price_inr: 0
+  - name: Table for 4
+    duration_minutes: 90
+    price_inr: 0
+  - name: Private dining table
+    duration_minutes: 120
+    price_inr: 500
+
+faqs:
+  - question: Do you have vegetarian and Jain options?
+    answer: "Yes, we have a wide vegetarian menu and can prepare Jain meals without onion or garlic on request."
+  - question: Do you take walk-ins?
+    answer: "Walk-ins are welcome, though weekend dinner tables fill up fast so booking ahead is recommended."
+  - question: Do you host birthday parties or large groups?
+    answer: "Yes, for groups of 8 or more please ask to speak with our restaurant manager."
+
+handoff_message: "Let me connect you with our restaurant manager to help with that request."
+tone: "Warm, upbeat, and concise. Confirm table size, date, time, name, and phone before booking. Reply in 1-2 short sentences."

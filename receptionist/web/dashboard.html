@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Dashboard — Samantha</title>
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <div class="brand-title">My Receptionist</div>
+          <div id="user-badge" class="brand-sub">Loading account…</div>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Dashboard sections">
+        <button class="nav-item active" data-tab="overview">Overview</button>
+        <button class="nav-item" data-tab="builder">Build / Edit</button>
+        <button class="nav-item" data-tab="bookings">My Bookings</button>
+        <button class="nav-item" data-tab="calls">Call History</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a id="link-live-call" href="/#demo" class="btn btn-primary">Test Call Live</a>
+        <a href="/" class="btn btn-ghost">← Guest Website</a>
+        <button id="btn-logout" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Overview</h1>
+          <p id="workspace-subtitle" class="muted">Create or select a business receptionist to manage bookings and calls.</p>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <select id="workspace-select" class="inline-select" aria-label="Active receptionist"></select>
+          <button id="btn-new-workspace" class="btn btn-ghost" type="button">+ New</button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- OVERVIEW -->
+      <section id="tab-overview" class="panel active">
+        <div id="empty-state" class="card hidden">
+          <h2>Build your first AI voice receptionist</h2>
+          <p class="muted">Enter your business name, hours, services, prices, and greeting. In seconds you get a live voice desk with automatic booking and your own dashboard.</p>
+          <div class="form-actions">
+            <button id="btn-empty-create" class="btn btn-primary" type="button">Open Receptionist Builder</button>
+          </div>
+        </div>
+
+        <div id="overview-content">
+          <div class="stat-grid">
+            <div class="card stat-card"><span class="stat-label">Booked Appointments</span><strong id="stat-booked">0</strong></div>
+            <div class="card stat-card"><span class="stat-label">Total Calls</span><strong id="stat-calls">0</strong></div>
+            <div class="card stat-card"><span class="stat-label">Services Configured</span><strong id="stat-services">0</strong></div>
+            <div class="card stat-card"><span class="stat-label">Avg Latency</span><strong id="stat-latency">--</strong></div>
+          </div>
+
+          <div class="card">
+            <h2>Shareable Live Voice Link</h2>
+            <p class="muted">Anyone opening this link can talk directly to your business receptionist and book straight into your dashboard (and Supabase/Postgres).</p>
+            <div class="inline-form">
+              <input id="share-link" type="text" readonly style="flex: 1; min-width: 240px;">
+              <button id="btn-copy-link" class="btn btn-primary" type="button">Copy Link</button>
+              <a id="btn-open-share" class="btn btn-ghost" href="/#demo" target="_blank" rel="noopener">Open</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BUILDER -->
+      <section id="tab-builder" class="panel">
+        <div class="card">
+          <h2 id="builder-heading">Build Your Business Receptionist</h2>
+          <form id="builder-form" class="form-grid">
+            <label>Business Name<input id="b-name" type="text" placeholder="e.g. City Dental Studio" required></label>
+            <label>Business Type
+              <select id="b-type">
+                <option value="salon">Salon / Spa</option>
+                <option value="clinic">Clinic / Dental</option>
+                <option value="restaurant">Restaurant / Cafe</option>
+                <option value="helpdesk">Helpdesk / Support</option>
+                <option value="consulting">Consulting / Agency</option>
+                <option value="business">Other Business</option>
+              </select>
+            </label>
+            <label>Timezone<input id="b-tz" type="text" value="Asia/Kolkata" required></label>
+            <label>Languages (comma-separated)<input id="b-langs" type="text" value="en, hi" required></label>
+            <label>Mon–Sat Hours (HH:MM-HH:MM)<input id="b-hours-wk" type="text" value="09:00-20:00" required></label>
+            <label>Sunday Hours (optional)<input id="b-hours-sun" type="text" value="10:00-18:00" placeholder="Leave blank if closed"></label>
+            <label>Voice Pipeline
+              <select id="b-pipeline">
+                <option value="gemini_live">Gemini Live Realtime (Fastest)</option>
+                <option value="deepgram_gemini">Deepgram + Gemini Flash</option>
+                <option value="modular_sarvam">Sarvam Modular (Indic)</option>
+              </select>
+            </label>
+            <label>Preferred Voice<input id="b-voice" type="text" value="Aoede" placeholder="Aoede / priya"></label>
+            <label class="full-row">Tone &amp; Persona
+              <textarea id="b-tone" rows="2" required>Warm, concise, helpful front-desk receptionist. Speak in 1 to 2 short sentences.</textarea>
+            </label>
+            <label class="full-row">Handoff Message (when caller asks for a human)
+              <textarea id="b-handoff" rows="2" required>I will have a team member call you right back. May I note your name and phone number?</textarea>
+            </label>
+
+            <div class="full-row">
+              <div class="row-between" style="margin-bottom: 8px;">
+                <span style="font-size: 13px; color: var(--muted);">Services &amp; Pricing</span>
+                <button id="btn-add-svc" type="button" class="btn btn-ghost btn-sm">+ Add Service</button>
+              </div>
+              <div id="builder-services" class="stack-list"></div>
+            </div>
+
+            <div class="full-row">
+              <div class="row-between" style="margin-bottom: 8px;">
+                <span style="font-size: 13px; color: var(--muted);">FAQs (optional)</span>
+                <button id="btn-add-faq" type="button" class="btn btn-ghost btn-sm">+ Add FAQ</button>
+              </div>
+              <div id="builder-faqs" class="stack-list"></div>
+            </div>
+
+            <p id="builder-error" class="error-text full-row"></p>
+            <div class="form-actions full-row">
+              <button type="submit" class="btn btn-primary">Save Receptionist</button>
+              <button id="btn-delete-workspace" type="button" class="btn btn-danger hidden">Delete Workspace</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- BOOKINGS -->
+      <section id="tab-bookings" class="panel">
+        <div class="card">
+          <div class="row-between" style="margin-bottom: 10px;">
+            <h2>Bookings for This Receptionist</h2>
+            <button id="btn-refresh-bookings" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Service</th><th>Start Time</th><th>Customer</th><th>Phone</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="bookings-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- CALLS -->
+      <section id="tab-calls" class="panel">
+        <div class="card">
+          <div class="row-between" style="margin-bottom: 10px;">
+            <h2>Call History &amp; Transcripts</h2>
+            <button id="btn-refresh-calls" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Call ID</th><th>Transport</th><th>Duration</th><th>Turns</th><th>Avg ms</th><th>Status</th></tr></thead>
+              <tbody id="calls-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/dashboard.js"></script>
+</body>
+</html>

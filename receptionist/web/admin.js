@@ -1,0 +1,485 @@
+// Client logic for the Admin Control Plane UI.
+(function () {
+  "use strict";
+
+  let currentConfig = null;
+  let currentSettings = null;
+  let logTimer = null;
+
+  const TAB_TITLES = {
+    dashboard: "Dashboard",
+    wizard: "Setup Wizard",
+    agents: "Agents & Voice",
+    catalog: "Bookings & Catalog",
+    pipelines: "Tools & Pipelines",
+    history: "Call History & Logs",
+  };
+
+  function el(tag, text, className) {
+    // Creates a DOM element with escaped text content.
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function showToast(msg) {
+    // Briefly displays a status toast message.
+    const toast = document.getElementById("toast");
+    toast.textContent = msg;
+    toast.classList.remove("hidden");
+    setTimeout(() => toast.classList.add("hidden"), 3200);
+  }
+
+  async function api(path, opts) {
+    // Performs JSON fetch requests and throws readable server errors.
+    const res = await fetch(path, opts);
+    if (res.status === 401) {
+      document.getElementById("login-overlay").classList.remove("hidden");
+      throw new Error("Authentication required");
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || `HTTP ${res.status}`);
+    }
+    return data;
+  }
+
+  function populateSelect(id, options, selected) {
+    // Fills a <select> element from a list of string options.
+    const select = document.getElementById(id);
+    if (!select) return;
+    select.innerHTML = "";
+    options.forEach((opt) => {
+      const o = document.createElement("option");
+      o.value = opt;
+      o.textContent = opt;
+      if (opt === selected) o.selected = true;
+      select.appendChild(o);
+    });
+  }
+
+  function switchTab(tab) {
+    // Switches visible sidebar workspace and refreshes its data.
+    document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
+    document.getElementById("page-title").textContent = TAB_TITLES[tab] || tab;
+
+    if (logTimer) {
+      clearInterval(logTimer);
+      logTimer = null;
+    }
+    if (tab === "history") {
+      loadLogs();
+      logTimer = setInterval(loadLogs, 3000);
+    }
+    refreshTab(tab).catch((err) => showToast(err.message));
+  }
+
+  async function refreshTab(tab) {
+    // Loads backend data for the active tab.
+    if (tab === "dashboard") return loadDashboard();
+    if (tab === "wizard") return Promise.all([loadDashboard(), loadConfig(), loadSettings()]);
+    if (tab === "agents") return Promise.all([loadDashboard(), loadSettings(), loadYaml()]);
+    if (tab === "catalog") return Promise.all([loadAppointments(), loadConfig()]);
+    if (tab === "pipelines") return Promise.all([loadPipelines(), loadTools(), loadBackups()]);
+    if (tab === "history") return Promise.all([loadCalls(), loadLogs()]);
+  }
+
+  async function loadDashboard() {
+    // Fetches component health and dashboard counters.
+    const status = await api("/api/admin/status");
+    document.getElementById("stat-active-calls").textContent = status.counts.active_calls;
+    document.getElementById("stat-booked").textContent = status.counts.booked_appointments;
+    document.getElementById("stat-total-calls").textContent = status.counts.total_calls;
+    document.getElementById("stat-latency").textContent = status.avg_response_ms ? `${status.avg_response_ms} ms` : "--";
+
+    const list = document.getElementById("health-list");
+    list.innerHTML = "";
+    const checks = [
+      ["PostgreSQL", status.postgres.ok, status.postgres.ok ? "Connected" : status.postgres.error || "Down"],
+      ["call_history table", status.postgres.call_history_table, status.postgres.call_history_table ? "Ready" : "Apply db/supabase_schema.sql"],
+      ["LiveKit WebRTC", status.livekit.ok, status.livekit.ok ? "Reachable" : "Offline"],
+      ["Gemini Live Key", status.gemini_key_configured, status.gemini_key_configured ? "SET (Free)" : "Missing"],
+      ["Deepgram Key", status.deepgram_key_configured, status.deepgram_key_configured ? "SET ($200)" : "Missing"],
+      ["Sarvam API Key", status.sarvam_key_configured, status.sarvam_key_configured ? "SET" : "Missing"],
+      ["Asterisk AudioSocket", status.audiosocket_enabled, status.audiosocket_enabled ? `Port ${status.audiosocket_port}` : "Off (AUDIOSOCKET_ENABLED=1)"],
+    ];
+    checks.forEach(([label, ok, text]) => {
+      const item = el("div", "", "health-item");
+      item.appendChild(el("span", label));
+      item.appendChild(el("span", text, `badge ${ok ? "badge-ok" : "badge-warn"}`));
+      list.appendChild(item);
+    });
+
+    populateSelect("wiz-model", status.available_models, currentSettings?.llm_model || "sarvam-105b-conversations");
+    populateSelect("wiz-speaker", status.available_speakers, currentSettings?.tts_speaker || "priya");
+    populateSelect("set-model", status.available_models, currentSettings?.llm_model || "sarvam-105b-conversations");
+    populateSelect("set-speaker", status.available_speakers, currentSettings?.tts_speaker || "priya");
+
+    const ctxSelect = document.getElementById("dash-context");
+    if (ctxSelect && Array.isArray(status.available_contexts)) {
+      ctxSelect.innerHTML = "";
+      status.available_contexts.forEach((c) => {
+        const opt = document.createElement("option");
+        opt.value = c.id;
+        opt.textContent = `${c.name} (${c.type})`;
+        if (c.id === status.active_context) opt.selected = true;
+        ctxSelect.appendChild(opt);
+      });
+    }
+  }
+
+  async function loadConfig() {
+    // Loads validated salon config and updates wizard + services views.
+    currentConfig = await api("/api/admin/config");
+    document.getElementById("wiz-name").value = currentConfig.business.name || "";
+    document.getElementById("wiz-tz").value = currentConfig.business.timezone || "Asia/Kolkata";
+    renderServices();
+  }
+
+  async function loadSettings() {
+    // Loads runtime settings into wizard and agent forms.
+    currentSettings = await api("/api/admin/settings");
+    document.getElementById("wiz-pipeline").value = currentSettings.active_pipeline;
+    document.getElementById("wiz-port").value = currentSettings.audiosocket_port;
+    document.getElementById("set-pipeline").value = currentSettings.active_pipeline;
+    document.getElementById("set-vad-mode").value = currentSettings.vad_mode;
+    document.getElementById("set-hangover").value = currentSettings.vad_hangover_ms;
+    document.getElementById("set-energy-thr").value = currentSettings.vad_energy_threshold;
+    document.getElementById("set-barge-thr").value = currentSettings.barge_in_threshold;
+    document.getElementById("set-barge-ms").value = currentSettings.barge_in_ms;
+    document.getElementById("set-bc-ms").value = currentSettings.backchannel_max_ms;
+    document.getElementById("set-transfer").value = currentSettings.transfer_extension || "200";
+    document.getElementById("set-duck").checked = Boolean(currentSettings.duck_enabled);
+  }
+
+  async function loadYaml() {
+    // Loads raw salon.yaml into the code editor.
+    const data = await api("/api/admin/config/yaml");
+    document.getElementById("yaml-editor").value = data.yaml_text;
+  }
+
+  function renderServices() {
+    // Renders editable service catalog rows with delete actions.
+    const box = document.getElementById("services-list");
+    box.innerHTML = "";
+    (currentConfig?.services || []).forEach((s, idx) => {
+      const row = el("div", "", "list-item");
+      row.appendChild(el("div", `${s.name} — ${s.duration_minutes} mins · ₹${s.price_inr}`));
+      const del = el("button", "Remove", "btn btn-danger");
+      del.type = "button";
+      del.onclick = async () => {
+        currentConfig.services.splice(idx, 1);
+        await api("/api/admin/config", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(currentConfig),
+        });
+        renderServices();
+        showToast("Service removed (backup created).");
+      };
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
+  async function loadAppointments() {
+    // Populates live Postgres appointments table with cancel controls.
+    const { appointments } = await api("/api/admin/appointments");
+    const tbody = document.getElementById("appointments-body");
+    tbody.innerHTML = "";
+    if (!appointments.length) {
+      const tr = el("tr");
+      const td = el("td", "No appointments found yet.");
+      td.colSpan = 8;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    appointments.forEach((a) => {
+      const tr = el("tr");
+      tr.appendChild(el("td", `#${a.id}`));
+      tr.appendChild(el("td", a.business_id || "—"));
+      tr.appendChild(el("td", a.service));
+      tr.appendChild(el("td", (a.start_ts || "").slice(0, 16).replace("T", " ")));
+      tr.appendChild(el("td", a.customer_name));
+      tr.appendChild(el("td", a.customer_phone));
+      tr.appendChild(el("td")).appendChild(el("span", a.status, `badge ${a.status === "booked" ? "badge-ok" : "badge-err"}`));
+      const actionCell = tr.appendChild(el("td"));
+      if (a.status === "booked") {
+        const btn = el("button", "Cancel", "btn btn-danger");
+        btn.onclick = async () => {
+          await api(`/api/admin/appointments/${a.id}/cancel`, { method: "POST" });
+          showToast(`Cancelled appointment #${a.id}`);
+          loadAppointments();
+        };
+        actionCell.appendChild(btn);
+      } else {
+        actionCell.textContent = "--";
+      }
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function loadPipelines() {
+    // Displays available voice pipeline definitions.
+    const { pipelines } = await api("/api/admin/pipelines");
+    const box = document.getElementById("pipelines-list");
+    box.innerHTML = "";
+    pipelines.forEach((p) => {
+      const item = el("div", "", "list-item");
+      const left = el("div");
+      left.appendChild(el("strong", p.name));
+      left.appendChild(el("div", `STT: ${p.stt} | LLM: ${p.llm} | TTS: ${p.tts}`, "muted"));
+      item.appendChild(left);
+      item.appendChild(el("span", p.cost, "badge badge-ok"));
+      box.appendChild(item);
+    });
+  }
+
+  async function loadTools() {
+    // Renders registered LLM tool definitions.
+    const { tools } = await api("/api/admin/tools");
+    const box = document.getElementById("tools-list");
+    box.innerHTML = "";
+    tools.forEach((t) => {
+      const fn = t.function || t;
+      const item = el("div", "", "list-item");
+      const left = el("div");
+      left.appendChild(el("strong", fn.name));
+      left.appendChild(el("div", fn.description || "", "muted"));
+      item.appendChild(left);
+      item.appendChild(el("span", "active", "badge badge-ok"));
+      box.appendChild(item);
+    });
+  }
+
+  async function loadBackups() {
+    // Lists timestamped YAML backups with one-click rollback.
+    const { backups } = await api("/api/admin/backups");
+    const tbody = document.getElementById("backups-body");
+    tbody.innerHTML = "";
+    if (!backups.length) {
+      const tr = el("tr");
+      const td = el("td", "No backups yet — one is created automatically whenever you save config.");
+      td.colSpan = 5;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    backups.forEach((b) => {
+      const tr = el("tr");
+      tr.appendChild(el("td", b.name));
+      tr.appendChild(el("td", b.target));
+      tr.appendChild(el("td", b.created_at));
+      tr.appendChild(el("td", `${b.size_bytes} B`));
+      const btn = el("button", "Restore", "btn btn-ghost btn-sm");
+      btn.onclick = async () => {
+        const res = await api(`/api/admin/backups/${encodeURIComponent(b.name)}/restore`, { method: "POST" });
+        showToast(`Restored ${res.restored_file}`);
+        loadBackups();
+      };
+      tr.appendChild(el("td")).appendChild(btn);
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function loadCalls() {
+    // Lists active and historical call records.
+    const { calls } = await api("/api/admin/calls");
+    const tbody = document.getElementById("calls-body");
+    tbody.innerHTML = "";
+    if (!calls.length) {
+      const tr = el("tr");
+      const td = el("td", "No calls recorded yet. Place a call from / to populate history.");
+      td.colSpan = 8;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    calls.forEach((c) => {
+      const tr = el("tr");
+      tr.appendChild(el("td", c.call_id));
+      tr.appendChild(el("td", c.transport));
+      tr.appendChild(el("td", `${c.duration_s ?? 0}s`));
+      tr.appendChild(el("td", c.turn_count ?? 0));
+      tr.appendChild(el("td", c.barge_in_count ?? 0));
+      tr.appendChild(el("td", c.avg_response_ms ?? "--"));
+      tr.appendChild(el("td")).appendChild(el("span", c.status, `badge ${c.status === "active" ? "badge-ok" : "badge-warn"}`));
+      const btn = el("button", "View", "btn btn-ghost btn-sm");
+      btn.onclick = () => showCallDetail(c);
+      tr.appendChild(el("td")).appendChild(btn);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function showCallDetail(call) {
+    // Displays transcript lines and tool calls for a selected call.
+    const box = document.getElementById("call-detail");
+    box.innerHTML = "";
+    box.classList.remove("hidden");
+    box.appendChild(el("strong", `Transcript — ${call.call_id} (${call.transport})`));
+    if (!(call.transcript || []).length) {
+      box.appendChild(el("p", "No transcript lines captured for this call.", "muted"));
+    } else {
+      call.transcript.forEach((t) => {
+        box.appendChild(el("div", `[${t.role}] ${t.text}`, "transcript-line"));
+      });
+    }
+  }
+
+  async function loadLogs() {
+    // Fetches filtered live engine logs from the server ring buffer.
+    const level = document.getElementById("log-level").value;
+    const qs = level ? `?level=${encodeURIComponent(level)}` : "";
+    const { logs } = await api(`/api/admin/logs${qs}`);
+    const box = document.getElementById("logs-box");
+    box.textContent = logs.length
+      ? logs.map((l) => `${l.ts} [${l.level}] ${l.logger}: ${l.message}`).join("\n")
+      : "No logs yet.";
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function init() {
+    // Checks auth status, binds handlers, and renders the Dashboard.
+    const auth = await fetch("/api/admin/auth/status").then((r) => r.json());
+    const banner = document.getElementById("mode-banner");
+    if (auth.local_dev_mode) {
+      banner.textContent = "Local Dev Mode — set ADMIN_PASSWORD in .env to require sign-in.";
+    } else {
+      banner.textContent = "Authenticated session — Samantha Control Plane";
+      document.getElementById("btn-logout").classList.remove("hidden");
+    }
+    if (auth.auth_required && !auth.authenticated) {
+      document.getElementById("login-overlay").classList.remove("hidden");
+      return;
+    }
+    await loadSettings();
+    await loadDashboard();
+  }
+
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  document.getElementById("btn-refresh").addEventListener("click", () => {
+    const active = document.querySelector(".nav-item.active")?.dataset.tab || "dashboard";
+    refreshTab(active).then(() => showToast("Refreshed")).catch((err) => showToast(err.message));
+  });
+
+  document.getElementById("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pwd = document.getElementById("login-password").value;
+    try {
+      await api("/api/admin/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: pwd }),
+      });
+      document.getElementById("login-overlay").classList.add("hidden");
+      document.getElementById("login-error").textContent = "";
+      init();
+    } catch (err) {
+      document.getElementById("login-error").textContent = err.message;
+    }
+  });
+
+  document.getElementById("btn-logout").addEventListener("click", async () => {
+    await api("/api/admin/auth/logout", { method: "POST" });
+    location.reload();
+  });
+
+  document.getElementById("wizard-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!currentConfig) await loadConfig();
+    currentConfig.business.name = document.getElementById("wiz-name").value.trim();
+    currentConfig.business.timezone = document.getElementById("wiz-tz").value.trim();
+    await api("/api/admin/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(currentConfig),
+    });
+    await api("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        setup_completed: true,
+        active_pipeline: document.getElementById("wiz-pipeline").value,
+        llm_model: document.getElementById("wiz-model").value,
+        tts_speaker: document.getElementById("wiz-speaker").value,
+        audiosocket_port: Number(document.getElementById("wiz-port").value),
+      }),
+    });
+    showToast("Setup saved (backups created).");
+  });
+
+  document.getElementById("agent-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await api("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        active_pipeline: document.getElementById("set-pipeline").value,
+        llm_model: document.getElementById("set-model").value,
+        tts_speaker: document.getElementById("set-speaker").value,
+        vad_mode: document.getElementById("set-vad-mode").value,
+        vad_hangover_ms: Number(document.getElementById("set-hangover").value),
+        vad_energy_threshold: Number(document.getElementById("set-energy-thr").value),
+        barge_in_threshold: Number(document.getElementById("set-barge-thr").value),
+        barge_in_ms: Number(document.getElementById("set-barge-ms").value),
+        backchannel_max_ms: Number(document.getElementById("set-bc-ms").value),
+        transfer_extension: document.getElementById("set-transfer").value.trim(),
+        duck_enabled: document.getElementById("set-duck").checked,
+      }),
+    });
+    showToast("Engine settings saved (backup created).");
+  });
+
+  document.getElementById("btn-save-yaml").addEventListener("click", async () => {
+    const yaml_text = document.getElementById("yaml-editor").value;
+    try {
+      await api("/api/admin/config/yaml", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ yaml_text }),
+      });
+      showToast("YAML validated and saved (backup created).");
+    } catch (err) {
+      showToast(`Validation error: ${err.message}`);
+    }
+  });
+
+  document.getElementById("btn-add-service").addEventListener("click", async () => {
+    const name = document.getElementById("svc-name").value.trim();
+    const duration_minutes = Number(document.getElementById("svc-dur").value);
+    const price_inr = Number(document.getElementById("svc-price").value);
+    if (!name || duration_minutes <= 0) return showToast("Enter a valid service name and duration.");
+    if (!currentConfig) await loadConfig();
+    currentConfig.services.push({ name, duration_minutes, price_inr });
+    await api("/api/admin/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(currentConfig),
+    });
+    document.getElementById("svc-name").value = "";
+    renderServices();
+    showToast("Service added (backup created).");
+  });
+
+  document.getElementById("btn-switch-context").addEventListener("click", async () => {
+    const active_context = document.getElementById("dash-context").value;
+    await api("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active_context }),
+    });
+    currentConfig = null;
+    await loadDashboard();
+    showToast(`Switched active business to '${active_context}'!`);
+  });
+
+  document.getElementById("log-level").addEventListener("change", loadLogs);
+
+  init().catch((err) => showToast(err.message));
+})();

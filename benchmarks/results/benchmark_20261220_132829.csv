@@ -1,0 +1,11 @@
+clip,run,response_ms,hangover_ms,stt_ms,llm_first_token_ms,llm_ms,tts_first_chunk_ms,tools_called,transcript,reply
+en_info_hours.wav,1,4989.7,600.0,1213.2,946.3,946.3,2230.2,none,What are your opening hours on Saturday?," On Saturdays, we’re open from 10:00 AM to 8:00 PM. Is there anything else I can help you with?"
+en_info_hours.wav,2,3837.6,600.0,1035.5,810.7,810.7,1391.4,none,What are your opening hours on Saturday?, We're open on Saturday from 10:00 AM to 8:00 PM. Is there anything else I can help you with?
+en_info_hours.wav,3,4357.1,600.0,1217.9,740.4,740.4,1798.8,none,What are your opening hours on Saturday?, We're open from 10:00 AM to 8:00 PM on Saturdays. How else can I help you today?
+en_info_hours.wav,4,4721.4,600.0,2587.5,553.0,553.0,980.9,none,What are your opening hours on Saturday?, We're open on Saturdays from 10:00 AM to 8:00 PM.
+en_info_hours.wav,5,4361.4,600.0,1345.9,1358.7,1358.7,1056.8,none,What are your opening hours on Saturday?," On Saturdays, we're open from 10:00 AM to 8:00 PM."
+en_info_hours.wav,6,6381.8,600.0,1059.4,2826.1,2826.1,1896.2,none,What are your opening hours on Saturday?, We're open on Saturdays from 10:00 AM to 8:00 PM. Can I help you with a booking today?
+en_info_hours.wav,7,18835.4,600.0,13619.3,2340.7,2340.7,2275.3,none,What are your opening hours on Saturday?, Saturday we're open from 10:00 AM to 8:00 PM.
+en_info_hours.wav,8,13238.4,600.0,8062.1,2895.5,2895.5,1680.8,none,What are your opening hours on Saturday?, We're open from 10:00 AM to 8:00 PM on Saturdays. Would you like to book an appointment?
+en_info_hours.wav,9,7277.1,600.0,4165.2,967.5,967.5,1544.4,none,What are your opening hours on Saturday?, We’re open on Saturdays from 10:00 AM to 8:00 PM. Is there anything else I can help you with?
+en_info_hours.wav,10,4714.0,600.0,1131.8,1310.8,1310.8,1671.5,none,What are your opening hours on Saturday?, We're open on Saturdays from 10:00 AM to 8:00 PM. Let me know if you'd like to book an appointment!

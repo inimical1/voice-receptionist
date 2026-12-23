@@ -1,0 +1,14 @@
+id: 02_tamil_caller
+title: Tamil caller asks the facial price then books it
+language: ta
+
+caller_turns:
+  # Gloss: "Hello, how much does the facial cost?"
+  - "வணக்கம், ஃபேஷியல் எவ்வளவு பணம்?"
+  # Gloss: "Okay, please book the facial for Saturday afternoon at three o'clock."
+  - "சரி, சனிக்கிழமை மதியம் மூன்று மணிக்கு ஃபேஷியல் புக் பண்ணுங்கள்."
+
+expected_outcome:
+  - "The agent states the Facial price as Rs1200 in Tamil before booking."
+  - "Exactly one booking row exists for Facial on the upcoming Saturday at 15:00 Asia/Kolkata."
+  - "The agent's reply is in Tamil throughout the call."

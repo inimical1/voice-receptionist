@@ -1,0 +1,38 @@
+business:
+  name: "BrightSmile Dental"
+  type: dental clinic
+  timezone: Asia/Kolkata
+  languages: [en, hi]
+  hours:
+    mon-sat: "09:00-19:00"
+    sun: "10:00-14:00"
+
+services:
+  - name: Dental checkup
+    duration_minutes: 30
+    price_inr: 500
+  - name: Teeth cleaning
+    duration_minutes: 45
+    price_inr: 1500
+  - name: Tooth filling
+    duration_minutes: 45
+    price_inr: 1800
+  - name: Root canal consultation
+    duration_minutes: 30
+    price_inr: 800
+  - name: Teeth whitening
+    duration_minutes: 60
+    price_inr: 3500
+
+faqs:
+  - question: Do you accept walk-ins?
+    answer: "Walk-ins are welcome when a slot is free, but booking ahead guarantees your time."
+  - question: Do you handle tooth pain emergencies?
+    answer: "Yes, severe tooth pain or swelling is prioritized the same day."
+  - question: Do you treat children?
+    answer: "Yes, our pediatric dentist sees children Monday through Saturday from 10 AM to 6 PM."
+  - question: What payment methods do you accept?
+    answer: "We accept cash, UPI, cards, and provide itemized receipts for insurance claims."
+
+handoff_message: "Let me connect you with our clinic coordinator who can help with that."
+tone: "Calm, reassuring, and concise. Never diagnose or give medical advice. Reply in 1-2 short spoken sentences."

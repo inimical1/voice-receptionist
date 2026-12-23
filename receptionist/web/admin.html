@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Samantha — Admin Control Plane</title>
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <div id="login-overlay" class="login-overlay hidden">
+    <form id="login-form" class="login-card">
+      <h1>Admin Sign In</h1>
+      <p class="muted">Enter your <code>ADMIN_PASSWORD</code> to unlock the control plane.</p>
+      <input id="login-password" type="password" placeholder="Admin password" required>
+      <p id="login-error" class="error-text"></p>
+      <button type="submit" class="btn btn-primary">Sign in</button>
+    </form>
+  </div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <div class="brand-title">Samantha Control Plane</div>
+          <div class="brand-sub">Samantha Admin UI</div>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Admin sections">
+        <button class="nav-item active" data-tab="dashboard">Dashboard</button>
+        <button class="nav-item" data-tab="wizard">Setup Wizard</button>
+        <button class="nav-item" data-tab="agents">Agents &amp; Voice</button>
+        <button class="nav-item" data-tab="catalog">Bookings &amp; Catalog</button>
+        <button class="nav-item" data-tab="pipelines">Tools &amp; Pipelines</button>
+        <button class="nav-item" data-tab="history">Call History &amp; Logs</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="/" class="btn btn-ghost">← Live Caller UI</a>
+        <button id="btn-logout" class="btn btn-ghost hidden">Sign out</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Dashboard</h1>
+          <p id="mode-banner" class="muted">Loading system status…</p>
+        </div>
+        <button id="btn-refresh" class="btn btn-ghost">Refresh</button>
+      </header>
+
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- DASHBOARD -->
+      <section id="tab-dashboard" class="panel active">
+        <div class="stat-grid">
+          <div class="card stat-card"><span class="stat-label">Active Calls</span><strong id="stat-active-calls">--</strong></div>
+          <div class="card stat-card"><span class="stat-label">Booked Appointments</span><strong id="stat-booked">--</strong></div>
+          <div class="card stat-card"><span class="stat-label">Total Calls Logged</span><strong id="stat-total-calls">--</strong></div>
+          <div class="card stat-card"><span class="stat-label">Avg Response Latency</span><strong id="stat-latency">--</strong></div>
+        </div>
+
+        <div class="card">
+          <h2>Universal Business Switcher (Zero Code Changes)</h2>
+          <p class="muted">Switch the entire voice receptionist between business types instantly. Next call uses the selected business's greeting, services, FAQs, and prompt.</p>
+          <div class="inline-form">
+            <select id="dash-context" class="inline-select"></select>
+            <button id="btn-switch-context" class="btn btn-primary" type="button">Activate Business</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Component Health</h2>
+          <div id="health-list" class="health-grid"></div>
+        </div>
+
+        <div class="card">
+          <h2>Quick Start: Free Local Asterisk Softphone (₹0)</h2>
+          <p class="muted">Dial extension <code>100</code> from Linphone or Zoiper on your Wi-Fi to reach Samantha through Asterisk AudioSocket (port <code>9092</code>).</p>
+          <pre class="code-box">AUDIOSOCKET_ENABLED=1 .venv/bin/python -m uvicorn receptionist.server:app --reload --port 8000
+docker compose -f asterisk/docker-compose.asterisk.yml up -d</pre>
+        </div>
+      </section>
+
+      <!-- SETUP WIZARD -->
+      <section id="tab-wizard" class="panel">
+        <div class="card">
+          <h2>First-Time Setup Wizard</h2>
+          <p class="muted">Configure the salon identity, active AI pipeline, and telephony bridge without touching YAML files.</p>
+          <form id="wizard-form" class="form-grid">
+            <label>Salon Name<input id="wiz-name" type="text" required></label>
+            <label>Timezone<input id="wiz-tz" type="text" required></label>
+            <label>Active Pipeline
+              <select id="wiz-pipeline">
+                <option value="gemini_live">Gemini Live Realtime (Speech-to-Speech ⭐)</option>
+                <option value="deepgram_gemini">Deepgram Nova-3/Aura + Gemini Flash</option>
+                <option value="modular_sarvam">Sarvam Modular (Indic + English)</option>
+                <option value="offline_mock">Offline Demo / Mock (₹0)</option>
+              </select>
+            </label>
+            <label>LLM Model
+              <select id="wiz-model"></select>
+            </label>
+            <label>Voice Speaker (Bulbul v3)
+              <select id="wiz-speaker"></select>
+            </label>
+            <label>AudioSocket Port<input id="wiz-port" type="number" min="1024" max="65535" value="9092"></label>
+            <div class="form-actions full-row">
+              <button type="submit" class="btn btn-primary">Save &amp; Mark Setup Complete</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- AGENTS & VOICE -->
+      <section id="tab-agents" class="panel">
+        <div class="card">
+          <h2>Agent Persona &amp; Runtime Settings</h2>
+          <form id="agent-form" class="form-grid">
+            <label>Active Pipeline
+              <select id="set-pipeline">
+                <option value="gemini_live">gemini_live (Realtime ⭐)</option>
+                <option value="deepgram_gemini">deepgram_gemini ($200 free)</option>
+                <option value="modular_sarvam">modular_sarvam (Hindi/Tamil)</option>
+                <option value="offline_mock">offline_mock</option>
+              </select>
+            </label>
+            <label>LLM Model<select id="set-model"></select></label>
+            <label>TTS Speaker<select id="set-speaker"></select></label>
+            <label>VAD Mode
+              <select id="set-vad-mode">
+                <option value="energy">energy (built-in)</option>
+                <option value="webrtc">webrtc (optional pkg)</option>
+                <option value="silero">silero (optional pkg)</option>
+              </select>
+            </label>
+            <label>Hangover (ms)<input id="set-hangover" type="number" min="100" max="2000"></label>
+            <label>End-of-turn Threshold<input id="set-energy-thr" type="number" min="100" max="5000"></label>
+            <label>Barge-in Threshold<input id="set-barge-thr" type="number" min="200" max="8000"></label>
+            <label>Barge-in Gate (ms)<input id="set-barge-ms" type="number" min="60" max="1000"></label>
+            <label>Backchannel Max (ms)<input id="set-bc-ms" type="number" min="0" max="1000"></label>
+            <label>Transfer Extension<input id="set-transfer" type="text"></label>
+            <label class="checkbox-row full-row"><input id="set-duck" type="checkbox"> Enable Duck-then-Cancel while speaking</label>
+            <div class="form-actions full-row">
+              <button type="submit" class="btn btn-primary">Save Engine Settings (with Backup)</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Raw Business YAML Editor (Validated + Auto-Backup)</h2>
+          <textarea id="yaml-editor" class="code-editor" spellcheck="false"></textarea>
+          <div class="form-actions">
+            <button id="btn-save-yaml" class="btn btn-primary">Validate &amp; Save YAML</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- BOOKINGS & CATALOG -->
+      <section id="tab-catalog" class="panel">
+        <div class="card">
+          <h2>Live Appointments (Postgres)</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Business</th><th>Service</th><th>Start Time</th><th>Customer</th><th>Phone</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="appointments-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Services &amp; Pricing</h2>
+          <div id="services-list" class="services-list"></div>
+          <div class="inline-form">
+            <input id="svc-name" type="text" placeholder="Service name">
+            <input id="svc-dur" type="number" min="5" value="30" placeholder="Mins">
+            <input id="svc-price" type="number" min="0" value="500" placeholder="INR">
+            <button id="btn-add-service" class="btn btn-primary" type="button">Add Service</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TOOLS & PIPELINES -->
+      <section id="tab-pipelines" class="panel">
+        <div class="card">
+          <h2>Voice Pipelines</h2>
+          <div id="pipelines-list" class="stack-list"></div>
+        </div>
+        <div class="card">
+          <h2>Registered LLM Tools</h2>
+          <div id="tools-list" class="stack-list"></div>
+        </div>
+        <div class="card">
+          <h2>Configuration Backups &amp; Rollback</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Backup File</th><th>Target</th><th>Created</th><th>Size</th><th>Action</th></tr></thead>
+              <tbody id="backups-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- CALL HISTORY & LOGS -->
+      <section id="tab-history" class="panel">
+        <div class="card">
+          <h2>Call History &amp; Transcripts</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Call ID</th><th>Transport</th><th>Duration</th><th>Turns</th><th>Barge-ins</th><th>Avg ms</th><th>Status</th><th>Inspect</th></tr></thead>
+              <tbody id="calls-body"></tbody>
+            </table>
+          </div>
+          <div id="call-detail" class="call-detail hidden"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2>Live Engine Logs</h2>
+            <select id="log-level" class="inline-select">
+              <option value="">ALL</option>
+              <option value="INFO">INFO</option>
+              <option value="WARNING">WARNING</option>
+              <option value="ERROR">ERROR</option>
+            </select>
+          </div>
+          <pre id="logs-box" class="code-box logs-box">Loading logs…</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

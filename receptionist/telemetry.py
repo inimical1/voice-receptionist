@@ -161,14 +161,24 @@ class TelemetryHub:
                 snapshots.append(snap)
             return snapshots
 
-    def list_calls(self, limit: int = 50) -> list[dict[str, Any]]:
-        # Merges Postgres call_history (if available) with recent in-memory calls.
-        db_calls = _fetch_call_history(limit=limit)
+    def list_calls(
+        self,
+        limit: int = 50,
+        business_id: str | None = None,
+        status: str | None = None,
+        transport: str | None = None,
+        search: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+    ) -> list[dict[str, Any]]:
+        # Merges Postgres call_history (if available) with recent in-memory calls, applying filters.
+        db_calls = _fetch_call_history(limit=max(limit, 50), business_id=business_id)
         seen = {c["call_id"] for c in db_calls}
         with self._lock:
             mem_calls = [c for c in self.recent_calls if c["call_id"] not in seen]
         merged = self.list_active_calls() + mem_calls + db_calls
-        return merged[:limit]
+        filtered = [c for c in merged if _call_matches_filters(c, business_id, status, transport, search, date_from, date_to)]
+        return filtered[:limit]
 
     def get_call(self, call_id: str) -> dict[str, Any] | None:
         # Looks up a single call across active, recent memory, and Postgres records.
@@ -228,22 +238,74 @@ def _persist_call_record(rec: dict[str, Any]) -> None:
         pass
 
 
-def _fetch_call_history(limit: int = 50) -> list[dict[str, Any]]:
-    # Queries recent call history rows from Postgres if the table exists.
+def _call_matches_filters(
+    call: dict[str, Any],
+    business_id: str | None,
+    status: str | None,
+    transport: str | None,
+    search: str | None,
+    date_from: str | None,
+    date_to: str | None,
+) -> bool:
+    # Evaluates whether one call record satisfies all provided history filters.
+    if business_id and str(call.get("business_id") or "") != business_id:
+        return False
+    if status and str(call.get("status") or "").lower() != status.lower():
+        return False
+    if transport and transport.lower() not in str(call.get("transport") or "").lower():
+        return False
+    started = str(call.get("started_at") or "")
+    if date_from and started and started[:10] < date_from[:10]:
+        return False
+    if date_to and started and started[:10] > date_to[:10]:
+        return False
+    if search:
+        needle = search.strip().lower()
+        if needle:
+            haystack = " ".join(
+                [
+                    str(call.get("call_id") or ""),
+                    str(call.get("business_id") or ""),
+                    str(call.get("handoff_summary") or ""),
+                    " ".join(str(t.get("text") or "") for t in (call.get("transcript") or [])),
+                    " ".join(str(t.get("summary") or "") for t in (call.get("tools_used") or [])),
+                ]
+            ).lower()
+            if needle not in haystack:
+                return False
+    return True
+
+
+def _fetch_call_history(limit: int = 50, business_id: str | None = None) -> list[dict[str, Any]]:
+    # Queries recent call history rows from Postgres if the table exists, optionally scoped to a business.
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT call_id, business_id, transport, started_at, ended_at,
-                           duration_s, language, turn_count, barge_in_count, avg_response_ms,
-                           status, tools_used, transcript, handoff_summary
-                    FROM call_history
-                    ORDER BY started_at DESC
-                    LIMIT %s;
-                    """,
-                    (limit,),
-                )
+                if business_id:
+                    cur.execute(
+                        """
+                        SELECT call_id, business_id, transport, started_at, ended_at,
+                               duration_s, language, turn_count, barge_in_count, avg_response_ms,
+                               status, tools_used, transcript, handoff_summary
+                        FROM call_history
+                        WHERE business_id = %s
+                        ORDER BY started_at DESC
+                        LIMIT %s;
+                        """,
+                        (business_id, limit),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        SELECT call_id, business_id, transport, started_at, ended_at,
+                               duration_s, language, turn_count, barge_in_count, avg_response_ms,
+                               status, tools_used, transcript, handoff_summary
+                        FROM call_history
+                        ORDER BY started_at DESC
+                        LIMIT %s;
+                        """,
+                        (limit,),
+                    )
                 rows = cur.fetchall()
         return [_row_to_call(r) for r in rows]
     except Exception:

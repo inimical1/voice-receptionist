@@ -444,6 +444,70 @@ def print_table(results: list[CheckResult]) -> None:
     print(f"\nSummary: {passed} passed, {failed} failed.")
 
 
+def check_platform_extras(server_url: str) -> list[CheckResult]:
+    # Checks Asterisk ARI, AudioSocket bridge, local AI servers, and provider readiness via admin status.
+    results: list[CheckResult] = []
+    base = server_url.rstrip("/")
+    status: dict = {}
+    try:
+        with httpx.Client(timeout=5.0) as client:
+            resp = client.get(f"{base}/api/admin/status")
+            if resp.status_code == 200:
+                status = resp.json()
+            else:
+                results.append(
+                    CheckResult(
+                        name="admin:status",
+                        ok=False,
+                        detail=f"HTTP {resp.status_code}",
+                        hint="Admin status requires ADMIN_PASSWORD session; check the backend log.",
+                    )
+                )
+    except httpx.RequestError as exc:
+        results.append(CheckResult(name="admin:status", ok=False, detail=f"Unreachable ({type(exc).__name__})"))
+
+    if status:
+        ari = status.get("ari") or {}
+        results.append(
+            CheckResult(
+                name="ari:connected",
+                ok=bool(ari.get("ok")),
+                detail="Connected" if ari.get("ok") else str(ari.get("error") or "Not configured"),
+                hint="" if ari.get("ok") else "Start Asterisk with asterisk/docker-compose.asterisk.yml and set ASTERISK_ARI_* in .env.",
+            )
+        )
+        audiosocket = status.get("audiosocket") or {}
+        results.append(
+            CheckResult(
+                name="audiosocket:listening",
+                ok=bool(audiosocket.get("ok")),
+                detail=f"Port {audiosocket.get('port', '?')}" if audiosocket.get("ok") else str(audiosocket.get("error") or "Off"),
+                hint="" if audiosocket.get("ok") else "Set AUDIOSOCKET_ENABLED=1 and restart the backend.",
+            )
+        )
+        local_ai = status.get("local_ai") or {}
+        results.append(
+            CheckResult(
+                name="local_ai:models",
+                ok=bool(local_ai.get("connected")),
+                detail=f"{local_ai.get('loaded', 0)}/{local_ai.get('total', 3)} models loaded",
+                hint="" if local_ai.get("connected") else "Run ./scripts/local_ai_stack.sh to start Whisper, Ollama, and Piper.",
+            )
+        )
+        providers = (status.get("providers") or {}).get("providers") or []
+        ready = [p["id"] for p in providers if p.get("status") == "ready"]
+        disabled = [p["id"] for p in providers if p.get("status") == "disabled"]
+        results.append(
+            CheckResult(
+                name="providers:matrix",
+                ok=len(ready) > 0,
+                detail=f"ready=[{', '.join(ready) or 'none'}] disabled=[{', '.join(disabled) or 'none'}]",
+                hint="" if ready else "Configure at least one provider API key in .env.",
+            )
+        )
+    return results
+
+
 def main() -> int:
     # Executes all configured diagnostic checks and returns non-zero if any check fails.
     args = parse_args()
@@ -453,6 +517,7 @@ def main() -> int:
     results.extend(check_env_vars())
     results.extend(check_postgres())
     results.extend(check_livekit_and_app(args.server_url))
+    results.extend(check_platform_extras(args.server_url))
     results.extend(check_git_safety())
     if args.live:
         results.extend(check_sarvam_live())

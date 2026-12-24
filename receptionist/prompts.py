@@ -23,6 +23,24 @@ def format_faqs(config: BusinessConfig) -> str:
     return "\n\n".join(lines)
 
 
+def _active_agent_overlay() -> tuple[str, str]:
+    # Returns (tone override, extra instructions) for the active named agent when one is configured.
+    try:
+        from receptionist.settings_store import load_settings
+        active = str(load_settings().get("active_agent") or "").strip()
+        if not active:
+            return "", ""
+        from receptionist.agents import ensure_default_agents, get_agent, list_agents
+        if not list_agents():
+            ensure_default_agents()
+        agent = get_agent(active)
+        if not agent:
+            return "", ""
+        return str(agent.get("tone") or "").strip(), str(agent.get("extra_instructions") or "").strip()
+    except Exception:
+        return "", ""
+
+
 def build_system_prompt(config: BusinessConfig, now: datetime.datetime) -> str:
     # Assembles the full system prompt combining business profile, schedule, and conversational rules.
     tz = ZoneInfo(config.business.timezone)
@@ -33,6 +51,9 @@ def build_system_prompt(config: BusinessConfig, now: datetime.datetime) -> str:
     services_str = format_services(config)
     hours_str = format_hours(config)
     faqs_str = format_faqs(config)
+    agent_tone, agent_extra = _active_agent_overlay()
+    agent_tone_block = f"\n{agent_tone}" if agent_tone else ""
+    agent_extra_block = f"\nAdditional agent instructions:\n{agent_extra}\n" if agent_extra else ""
 
     prompt = f"""You are the voice receptionist for {config.business.name}, a {config.business.type}.
 The business timezone is {config.business.timezone}.
@@ -48,7 +69,7 @@ Frequently Asked Questions:
 {faqs_str}
 
 Tone and Persona:
-{config.tone}
+{config.tone}{agent_tone_block}
 
 Rules you must follow strictly:
 1. Reply in the caller's language (match their language: English, Hindi, Tamil, Hinglish, etc.).
@@ -58,5 +79,9 @@ Rules you must follow strictly:
 5. Only call the book tool after the caller has explicitly confirmed these details (set customer_confirmed to true).
 6. For off-topic requests or services not listed, politely hand off: "{config.handoff_message}".
 7. When you need to hand off, call the handoff tool with a short reason and then say the handoff message.
+8. When the caller asks for a specific person or department, call check_extension_availability first. If available, call transfer_call to redirect the call. If not available, offer to take a message with take_message.
+9. When a caller wants a callback and no one can take the call now, collect their name, phone number, and message, then call take_message.
+10. When the conversation is finished and the caller says goodbye, call the hangup tool.
+{agent_extra_block}
 """
     return prompt.strip()

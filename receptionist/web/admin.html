@@ -10,8 +10,9 @@
   <div id="login-overlay" class="login-overlay hidden">
     <form id="login-form" class="login-card">
       <h1>Admin Sign In</h1>
-      <p class="muted">Enter your <code>ADMIN_PASSWORD</code> to unlock the control plane.</p>
-      <input id="login-password" type="password" placeholder="Admin password" required>
+      <p class="muted">Sign in with a named administrator account, or the legacy <code>ADMIN_PASSWORD</code>.</p>
+      <input id="login-username" type="text" placeholder="Username (leave blank for legacy password)" autocomplete="username">
+      <input id="login-password" type="password" placeholder="Password" required autocomplete="current-password">
       <p id="login-error" class="error-text"></p>
       <button type="submit" class="btn btn-primary">Sign in</button>
     </form>
@@ -222,6 +223,18 @@ docker compose -f asterisk/docker-compose.asterisk.yml up -d</pre>
         </div>
 
         <div class="card">
+          <h2>Named Voice Agents</h2>
+          <p class="muted">Persona presets. Activate one to add its tone and extra instructions to the receptionist prompt.</p>
+          <div id="agents-list" class="stack-list"></div>
+          <form id="new-agent-form" class="inline-form">
+            <input id="new-agent-name" type="text" placeholder="Agent name" required>
+            <input id="new-agent-tone" type="text" placeholder="Tone override">
+            <input id="new-agent-voice" type="text" placeholder="Voice (optional)">
+            <button type="submit" class="btn btn-primary">Add Agent</button>
+          </form>
+        </div>
+
+        <div class="card">
           <h2>Raw Business YAML Editor (Validated + Auto-Backup)</h2>
           <textarea id="yaml-editor" class="code-editor" spellcheck="false"></textarea>
           <div class="form-actions">
@@ -307,6 +320,21 @@ docker compose -f asterisk/docker-compose.asterisk.yml up -d</pre>
           <div id="tools-list" class="stack-list"></div>
         </div>
         <div class="card">
+          <h2>Administrators &amp; Roles</h2>
+          <div id="admin-users-list" class="stack-list"></div>
+          <form id="new-admin-form" class="inline-form">
+            <input id="new-admin-username" type="text" placeholder="Username" required>
+            <input id="new-admin-password" type="password" placeholder="Password (8+ chars)" required>
+            <select id="new-admin-role" class="inline-select">
+              <option value="admin">admin</option>
+              <option value="owner">owner</option>
+              <option value="viewer">viewer</option>
+            </select>
+            <button type="submit" class="btn btn-primary">Add Admin</button>
+          </form>
+        </div>
+
+        <div class="card">
           <h2>Configuration Backups &amp; Rollback</h2>
           <div class="table-wrap">
             <table class="data-table">
@@ -321,6 +349,23 @@ docker compose -f asterisk/docker-compose.asterisk.yml up -d</pre>
       <section id="tab-history" class="panel">
         <div class="card">
           <h2>Call History &amp; Transcripts</h2>
+          <div class="inline-form">
+            <input id="calls-search" type="text" placeholder="Search transcripts / call id">
+            <select id="calls-status" class="inline-select">
+              <option value="">Any status</option>
+              <option value="completed">completed</option>
+              <option value="active">active</option>
+            </select>
+            <select id="calls-transport" class="inline-select">
+              <option value="">Any transport</option>
+              <option value="websocket">websocket</option>
+              <option value="audiosocket">audiosocket</option>
+              <option value="livekit">livekit</option>
+            </select>
+            <button id="btn-filter-calls" class="btn btn-primary" type="button">Filter</button>
+            <button id="btn-export-calls-csv" class="btn btn-ghost" type="button">Export CSV</button>
+            <button id="btn-export-calls-json" class="btn btn-ghost" type="button">Export JSON</button>
+          </div>
           <div class="table-wrap">
             <table class="data-table">
               <thead><tr><th>Call ID</th><th>Transport</th><th>Duration</th><th>Turns</th><th>Barge-ins</th><th>Avg ms</th><th>Status</th><th>Inspect</th></tr></thead>
@@ -328,6 +373,16 @@ docker compose -f asterisk/docker-compose.asterisk.yml up -d</pre>
             </table>
           </div>
           <div id="call-detail" class="call-detail hidden"></div>
+        </div>
+
+        <div class="card">
+          <h2>Voicemails</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Business</th><th>Caller</th><th>Phone</th><th>Message</th><th>Created</th></tr></thead>
+              <tbody id="voicemails-body"></tbody>
+            </table>
+          </div>
         </div>
 
         <div class="card">

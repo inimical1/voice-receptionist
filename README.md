@@ -31,6 +31,15 @@ Ensure Docker Desktop is running, then:
 - **`stage_cloud`** — Stage-wise cloud composer: pick STT, LLM, and TTS providers independently from the Admin "Tools & Pipelines" tab (Sarvam, Deepgram, OpenAI, Gemini, Grok/xAI, Azure Speech, ElevenLabs, or Local).
 - **`offline_mock`** — 100% offline scripted fallback for zero-internet demos.
 
+## Telephony Tools, Voicemail & Admin Roles
+
+- **Agent telephony tools** — alongside `check_availability`, `book`, `cancel`, and `handoff`, the receptionist can call `check_extension_availability` (live ARI endpoint state), `transfer_call` (real ARI channel redirect to the configured transfer extension), `take_message` (saves a voicemail for the team), and `hangup` (ends the call cleanly). Transfers and hangups use the Asterisk channel id resolved through the AudioSocket call UUID (`LES_CALL_UUID` channel variable set in `asterisk/extensions.conf`).
+- **Voicemail inbox** — messages saved by `take_message` appear under Admin → Call History, with `GET /api/admin/voicemails` and `POST /api/admin/voicemails`.
+- **Named administrators with roles** — `owner` > `admin` > `viewer`. Owners manage accounts in Admin → Tools & Pipelines; read-only endpoints stay open to viewers while mutating endpoints require `admin` and user management requires `owner`. The legacy `ADMIN_PASSWORD` login still works and is treated as `owner`.
+- **Named voice agents** — persona presets (`agents` table) with tone, voice, and extra instructions. Activating one adds its tone and instructions to the receptionist system prompt.
+- **Call history filters & export** — filter by business, status, transport, date range, or transcript search, and export as CSV or JSON (`/api/admin/calls/export?format=csv`).
+- **Runtime metrics & support bundle** — `GET /api/admin/metrics` (JSON, or Prometheus text with `?format=prometheus`) reports call counts, latency p50/p95, tool usage, and backlog; `GET /api/admin/support-bundle` downloads a sanitized diagnostics report. `scripts/healthcheck.py` now checks ARI, AudioSocket, local AI models, and the provider matrix.
+
 ## Admin Topology & Provider Matrix
 
 The Admin Control Plane (`/admin`) Dashboard shows a live infrastructure topology:

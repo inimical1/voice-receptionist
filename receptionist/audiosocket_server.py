@@ -123,6 +123,7 @@ class AudioSocketServer:
         # Handles one Asterisk call session from UUID handshake through hangup.
         adapter = AudioSocketTransportAdapter(writer)
         orchestrator = create_call_session(adapter, self.config, transport_name="audiosocket")
+        call_ctx = getattr(orchestrator, "call_context", None)
         in_buf = bytearray()
         call_uuid = "unknown"
         asyncio.create_task(orchestrator.warm_up())
@@ -136,6 +137,8 @@ class AudioSocketServer:
 
                 if msg_type == FRAME_UUID and len(payload) == 16:
                     call_uuid = str(uuid.UUID(bytes=payload))
+                    if isinstance(call_ctx, dict):
+                        call_ctx["call_uuid"] = call_uuid
                     logger.info("AudioSocket call connected: uuid=%s", call_uuid)
                 elif msg_type == FRAME_AUDIO:
                     in_buf.extend(resample_8k_to_16k(payload))

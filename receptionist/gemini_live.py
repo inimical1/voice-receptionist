@@ -92,10 +92,18 @@ class GeminiLiveSession:
 
         self.state = "listening"
         self.loopback_enabled = False
+        self.business_id = config.business_id or config.business.type
         self.call_id = telemetry.start_call(
             transport=f"{transport_name}:gemini_live",
-            business_id=config.business_id or config.business.type,
+            business_id=self.business_id,
         )
+        self.call_context: dict[str, Any] = {
+            "call_id": self.call_id,
+            "business_id": self.business_id,
+            "transport": transport_name,
+            "call_uuid": "",
+            "channel_id": "",
+        }
 
         self._ws: Any = None
         self._recv_task: asyncio.Task | None = None
@@ -390,7 +398,16 @@ class GeminiLiveSession:
             name = fc.get("name", "")
             args_dict = fc.get("args") or {}
             args_json = json.dumps(args_dict)
-            result_str = await asyncio.to_thread(execute_tool_call, name, args_json, self.config, self.now)
+            result_str = await asyncio.to_thread(
+                execute_tool_call,
+                name,
+                args_json,
+                self.config,
+                self.now,
+                self.business_id,
+                None,
+                self.call_context,
+            )
             ok, summary = format_tool_summary(name, args_json, result_str)
             telemetry.record_tool(self.call_id, name, ok, summary)
             await self.websocket.send_json({
@@ -417,6 +434,27 @@ class GeminiLiveSession:
                     "reason": result_data.get("reason", ""),
                     "message": result_data.get("message", self.config.handoff_message),
                     "transfer_extension": result_data.get("transfer_extension"),
+                })
+            if name == "transfer_call" and ok:
+                try:
+                    result_data = json.loads(result_str)
+                except Exception:
+                    result_data = {}
+                await self.websocket.send_json({
+                    "type": "transfer",
+                    "extension": result_data.get("extension"),
+                    "reason": result_data.get("reason", ""),
+                    "executed": result_data.get("executed", False),
+                })
+            if name == "hangup" and ok:
+                try:
+                    result_data = json.loads(result_str)
+                except Exception:
+                    result_data = {}
+                await self.websocket.send_json({
+                    "type": "hangup",
+                    "reason": result_data.get("reason", ""),
+                    "executed": result_data.get("executed", False),
                 })
 
         if self._ws is not None and not self._closed:

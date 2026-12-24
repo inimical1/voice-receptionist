@@ -93,3 +93,41 @@ CREATE TABLE IF NOT EXISTS phone_numbers (
 
 CREATE INDEX IF NOT EXISTS phone_numbers_workspace_idx
     ON phone_numbers (workspace_id, created_at DESC);
+
+-- 6. Voicemail messages left by callers for the team.
+CREATE TABLE IF NOT EXISTS voicemails (
+    id BIGSERIAL PRIMARY KEY,
+    business_id TEXT NOT NULL,
+    call_id TEXT,
+    caller_name TEXT NOT NULL,
+    caller_phone TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS voicemails_business_idx
+    ON voicemails (business_id, created_at DESC);
+
+-- 7. Named administrators with roles (owner > admin > viewer).
+CREATE TABLE IF NOT EXISTS admin_users (
+    id TEXT PRIMARY KEY,
+    username TEXT UNIQUE NOT NULL,
+    full_name TEXT NOT NULL DEFAULT '',
+    password_hash TEXT NOT NULL,
+    password_salt TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('owner', 'admin', 'viewer')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_login_at TIMESTAMPTZ
+);
+
+-- 8. Named voice agents (persona presets selectable as the active agent).
+CREATE TABLE IF NOT EXISTS agents (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    tone TEXT NOT NULL DEFAULT '',
+    extra_instructions TEXT NOT NULL DEFAULT '',
+    voice TEXT NOT NULL DEFAULT '',
+    pipeline TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

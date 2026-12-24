@@ -74,6 +74,7 @@ class CallOrchestrator:
         client: LLMClient | None = None,
         transport_name: str = "websocket",
         business_id: str | None = None,
+        call_uuid: str | None = None,
     ) -> None:
         # Initializes call session state, models, and conversational history for a single caller.
         self.websocket = websocket
@@ -94,6 +95,14 @@ class CallOrchestrator:
         self.loopback_enabled = False
         effective_business_id = business_id or config.business_id or config.business.type
         self.call_id = telemetry.start_call(transport=transport_name, business_id=effective_business_id)
+        self.business_id = effective_business_id
+        self.call_context: dict[str, Any] = {
+            "call_id": self.call_id,
+            "business_id": effective_business_id,
+            "transport": transport_name,
+            "call_uuid": call_uuid,
+            "channel_id": "",
+        }
 
     async def warm_up(self) -> None:
         # Warms up provider keep-alive connections without blocking caller speech.
@@ -263,6 +272,31 @@ class CallOrchestrator:
                             "transfer_extension": result_data.get("transfer_extension"),
                         })
                     )
+                if name == "transfer_call" and ok:
+                    try:
+                        result_data = json.loads(result)
+                    except Exception:
+                        result_data = {}
+                    asyncio.create_task(
+                        self.websocket.send_json({
+                            "type": "transfer",
+                            "extension": result_data.get("extension"),
+                            "reason": result_data.get("reason", ""),
+                            "executed": result_data.get("executed", False),
+                        })
+                    )
+                if name == "hangup" and ok:
+                    try:
+                        result_data = json.loads(result)
+                    except Exception:
+                        result_data = {}
+                    asyncio.create_task(
+                        self.websocket.send_json({
+                            "type": "hangup",
+                            "reason": result_data.get("reason", ""),
+                            "executed": result_data.get("executed", False),
+                        })
+                    )
 
             # 3. Execute agent dialogue loop
             t_llm_start = time.monotonic()
@@ -332,6 +366,8 @@ class CallOrchestrator:
                         self.config,
                         self.now,
                         on_tool_call=on_tool,
+                        business_id=self.business_id,
+                        call_context=self.call_context,
                     )
                     await send_agent_transcript(reply)
                     await synthesize_and_send(reply)
@@ -347,6 +383,8 @@ class CallOrchestrator:
                             self.config,
                             self.now,
                             on_tool_call=on_tool,
+                            business_id=self.business_id,
+                            call_context=self.call_context,
                         )
                         await send_agent_transcript(reply)
                         await synthesize_and_send(reply)
@@ -358,6 +396,8 @@ class CallOrchestrator:
                     self.config,
                     self.now,
                     on_tool_call=on_tool,
+                    business_id=self.business_id,
+                    call_context=self.call_context,
                 )
                 await send_agent_transcript(reply)
                 await synthesize_and_send(reply)

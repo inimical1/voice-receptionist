@@ -24,6 +24,7 @@ def run_agent_turn(
     on_tool_call: Callable[[str, str, str], None] | None = None,
     business_id: str | None = None,
     conn: psycopg.Connection | None = None,
+    call_context: dict[str, Any] | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
     # Runs the agent conversation loop until a text reply is produced or the round limit is reached.
     tools = get_tool_definitions()
@@ -58,6 +59,7 @@ def run_agent_turn(
                 now,
                 business_id=business_id,
                 conn=conn,
+                call_context=call_context,
             )
             if on_tool_call:
                 on_tool_call(tc.name, tc.arguments, result_str)

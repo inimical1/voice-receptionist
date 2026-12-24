@@ -80,10 +80,10 @@
     // Loads backend data for the active tab.
     if (tab === "dashboard") return loadDashboard();
     if (tab === "wizard") return Promise.all([loadDashboard(), loadConfig(), loadSettings()]);
-    if (tab === "agents") return Promise.all([loadDashboard(), loadSettings(), loadYaml()]);
+    if (tab === "agents") return Promise.all([loadDashboard(), loadSettings(), loadYaml(), loadAgents()]);
     if (tab === "catalog") return Promise.all([loadAppointments(), loadConfig()]);
-    if (tab === "pipelines") return Promise.all([loadPipelines(), loadTools(), loadBackups()]);
-    if (tab === "history") return Promise.all([loadCalls(), loadLogs()]);
+    if (tab === "pipelines") return Promise.all([loadPipelines(), loadTools(), loadBackups(), loadAdminUsers()]);
+    if (tab === "history") return Promise.all([loadCalls(), loadLogs(), loadVoicemails()]);
   }
 
   function statusDot(status) {
@@ -419,9 +419,22 @@
     });
   }
 
+  function callFilterQuery() {
+    // Builds the query string for call history filters from the toolbar inputs.
+    const params = new URLSearchParams();
+    const search = document.getElementById("calls-search")?.value.trim();
+    const status = document.getElementById("calls-status")?.value;
+    const transport = document.getElementById("calls-transport")?.value;
+    if (search) params.set("search", search);
+    if (status) params.set("status", status);
+    if (transport) params.set("transport", transport);
+    return params.toString();
+  }
+
   async function loadCalls() {
-    // Lists active and historical call records.
-    const { calls } = await api("/api/admin/calls");
+    // Lists active and historical call records using the active history filters.
+    const qs = callFilterQuery();
+    const { calls } = await api(`/api/admin/calls${qs ? `?${qs}` : ""}`);
     const tbody = document.getElementById("calls-body");
     tbody.innerHTML = "";
     if (!calls.length) {
@@ -475,6 +488,91 @@
     box.scrollTop = box.scrollHeight;
   }
 
+  async function loadVoicemails() {
+    // Renders saved voicemail messages left by callers.
+    const { voicemails } = await api("/api/admin/voicemails");
+    const tbody = document.getElementById("voicemails-body");
+    if (!tbody) return;
+    tbody.innerHTML = "";
+    if (!voicemails.length) {
+      const tr = el("tr");
+      const td = el("td", "No voicemails yet.");
+      td.colSpan = 6;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    voicemails.forEach((v) => {
+      const tr = el("tr");
+      tr.appendChild(el("td", `#${v.id}`));
+      tr.appendChild(el("td", v.business_id || "—"));
+      tr.appendChild(el("td", v.caller_name));
+      tr.appendChild(el("td", v.caller_phone));
+      tr.appendChild(el("td", v.message));
+      tr.appendChild(el("td", (v.created_at || "").slice(0, 16).replace("T", " ")));
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function loadAgents() {
+    // Renders named voice agent presets with activation controls.
+    const data = await api("/api/admin/agents");
+    const box = document.getElementById("agents-list");
+    if (!box) return;
+    box.innerHTML = "";
+    (data.agents || []).forEach((a) => {
+      const item = el("div", "", "list-item");
+      const left = el("div");
+      left.appendChild(el("strong", a.name));
+      left.appendChild(el("div", [a.description, a.tone, a.voice].filter(Boolean).join(" · ") || "Default persona", "muted"));
+      item.appendChild(left);
+      const isActive = (data.active_agent || "").toLowerCase() === a.name.toLowerCase();
+      const btn = el("button", isActive ? "Active" : "Activate", `btn ${isActive ? "btn-ghost" : "btn-primary"} btn-sm`);
+      btn.type = "button";
+      btn.disabled = isActive;
+      btn.onclick = async () => {
+        await api(`/api/admin/agents/${encodeURIComponent(a.id)}/activate`, { method: "POST" });
+        showToast(`Activated ${a.name}`);
+        loadAgents();
+        loadDashboard();
+      };
+      item.appendChild(btn);
+      box.appendChild(item);
+    });
+  }
+
+  async function loadAdminUsers() {
+    // Renders named administrators with role change / remove controls.
+    const { users } = await api("/api/admin/users");
+    const box = document.getElementById("admin-users-list");
+    if (!box) return;
+    box.innerHTML = "";
+    if (!users.length) {
+      box.appendChild(el("div", "No named administrators yet — the legacy ADMIN_PASSWORD login is still active.", "muted"));
+      return;
+    }
+    users.forEach((u) => {
+      const item = el("div", "", "list-item");
+      const left = el("div");
+      left.appendChild(el("strong", `${u.username} (${u.role})`));
+      left.appendChild(el("div", u.full_name || "—", "muted"));
+      item.appendChild(left);
+      const del = el("button", "Remove", "btn btn-danger btn-sm");
+      del.type = "button";
+      del.onclick = async () => {
+        try {
+          await api(`/api/admin/users/${encodeURIComponent(u.id)}`, { method: "DELETE" });
+          showToast(`Removed ${u.username}`);
+          loadAdminUsers();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+      item.appendChild(del);
+      box.appendChild(item);
+    });
+  }
+
   async function init() {
     // Checks auth status, binds handlers, and renders the Dashboard.
     const auth = await fetch("/api/admin/auth/status").then((r) => r.json());
@@ -505,11 +603,12 @@
   document.getElementById("login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const pwd = document.getElementById("login-password").value;
+    const username = (document.getElementById("login-username")?.value || "").trim();
     try {
       await api("/api/admin/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: pwd }),
+        body: JSON.stringify({ password: pwd, username: username || null }),
       });
       document.getElementById("login-overlay").classList.add("hidden");
       document.getElementById("login-error").textContent = "";
@@ -632,6 +731,59 @@
     });
     showToast("Pipeline composer settings saved (backup created).");
     loadDashboard();
+  });
+
+  document.getElementById("btn-filter-calls").addEventListener("click", () => loadCalls().catch((err) => showToast(err.message)));
+
+  document.getElementById("btn-export-calls-csv").addEventListener("click", () => {
+    const qs = callFilterQuery();
+    window.open(`/api/admin/calls/export?format=csv${qs ? `&${qs}` : ""}`, "_blank");
+  });
+
+  document.getElementById("btn-export-calls-json").addEventListener("click", () => {
+    const qs = callFilterQuery();
+    window.open(`/api/admin/calls/export?format=json${qs ? `&${qs}` : ""}`, "_blank");
+  });
+
+  document.getElementById("new-agent-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = document.getElementById("new-agent-name").value.trim();
+    if (!name) return;
+    try {
+      await api("/api/admin/agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          tone: document.getElementById("new-agent-tone").value.trim(),
+          voice: document.getElementById("new-agent-voice").value.trim(),
+        }),
+      });
+      document.getElementById("new-agent-form").reset();
+      showToast("Agent added");
+      loadAgents();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById("new-admin-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const username = document.getElementById("new-admin-username").value.trim();
+    const password = document.getElementById("new-admin-password").value;
+    const role = document.getElementById("new-admin-role").value;
+    try {
+      await api("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password, role }),
+      });
+      document.getElementById("new-admin-form").reset();
+      showToast(`Administrator '${username}' created`);
+      loadAdminUsers();
+    } catch (err) {
+      showToast(err.message);
+    }
   });
 
   document.getElementById("log-level").addEventListener("change", loadLogs);

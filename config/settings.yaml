@@ -9,7 +9,7 @@ stt_model: saaras:v4
 tts_model: bulbul:v3
 tts_speaker: priya
 vad_mode: energy
-vad_hangover_ms: 450
+vad_hangover_ms: 500
 vad_energy_threshold: 500
 barge_in_threshold: 1200
 barge_in_ms: 260

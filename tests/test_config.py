@@ -13,7 +13,7 @@ def test_valid_salon_config():
     config = load_business_config(salon_path)
 
     assert isinstance(config, BusinessConfig)
-    assert config.business.name == "Samantha Salon"
+    assert config.business.name == "Les Salon"
     assert config.business.type == "salon"
     assert config.business.timezone == "Asia/Kolkata"
     assert config.business.languages == ["en", "hi", "ta"]

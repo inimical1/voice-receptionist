@@ -3,7 +3,7 @@
 services:
   asterisk:
     image: andrius/asterisk:latest
-    container_name: samantha-asterisk
+    container_name: les-asterisk
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

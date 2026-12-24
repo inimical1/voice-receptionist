@@ -10,21 +10,21 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-# Reuse already-running Samantha containers if present, else start from compose.
-if ! docker ps --format '{{.Names}}' | grep -q '^samantha-db$'; then
+# Reuse already-running Les containers if present, else start from compose.
+if ! docker ps --format '{{.Names}}' | grep -q '^les-db$'; then
   docker compose up -d db livekit
 fi
 
 echo "Waiting for PostgreSQL..."
 for ((i = 1; i <= 30; i++)); do
-  if docker exec samantha-db pg_isready -U receptionist -d receptionist >/dev/null 2>&1; then
+  if docker exec les-db pg_isready -U receptionist -d receptionist >/dev/null 2>&1; then
     break
   fi
   sleep 1
 done
 
 echo "Applying database schema (idempotent, includes appointments, call_history, accounts, workspaces)..."
-docker exec -i samantha-db psql -U receptionist -d receptionist -v ON_ERROR_STOP=1 < db/supabase_schema.sql >/dev/null
+docker exec -i les-db psql -U receptionist -d receptionist -v ON_ERROR_STOP=1 < db/supabase_schema.sql >/dev/null
 
 echo ""
 echo "Ready!"

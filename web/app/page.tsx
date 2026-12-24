@@ -198,9 +198,9 @@ export default function HomePage() {
         <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
             <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-ink text-[13px] font-semibold text-canvas">
-              S
+              L
             </span>
-            <span className="font-display text-[16px] font-medium tracking-[-0.02em]">Samantha</span>
+            <span className="font-display text-[16px] font-medium tracking-[-0.02em]">Les</span>
           </div>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] text-muted">
             <Link href="/#demos" className="hover:text-ink">Demos</Link>
@@ -209,7 +209,7 @@ export default function HomePage() {
             <Link href="/admin" className="hover:text-ink">Dashboard</Link>
             <Link href="/auth" className="hover:text-ink">Sign In</Link>
           </nav>
-          <p className="font-mono text-[11.5px] text-[#6B6B6B]">© 2026 Samantha</p>
+          <p className="font-mono text-[11.5px] text-[#6B6B6B]">© 2026 Les</p>
         </div>
       </footer>
 

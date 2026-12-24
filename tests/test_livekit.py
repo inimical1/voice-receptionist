@@ -38,14 +38,14 @@ def test_create_agent_token() -> None:
     # Verifies receptionist agent token carries correct agent identity and room privileges.
     token = create_agent_token(
         room_name="test-room",
-        agent_identity="agent-samantha",
-        agent_name="Samantha (Receptionist)",
+        agent_identity="agent-les",
+        agent_name="Les (Receptionist)",
         api_key="testkey",
         api_secret="testsecret",
     )
     decoded = jwt.decode(token, options={"verify_signature": False})
-    assert decoded["sub"] == "agent-samantha"
-    assert decoded["name"] == "Samantha (Receptionist)"
+    assert decoded["sub"] == "agent-les"
+    assert decoded["name"] == "Les (Receptionist)"
     assert decoded["video"]["room"] == "test-room"
     assert decoded["video"]["roomJoin"] is True
 

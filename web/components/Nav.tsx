@@ -44,9 +44,9 @@ export default function Nav() {
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-ink text-[13px] font-semibold tracking-[-0.04em] text-canvas">
-              S
+              L
             </span>
-            <span className="font-display text-[17px] font-medium tracking-[-0.03em]">Samantha</span>
+            <span className="font-display text-[17px] font-medium tracking-[-0.03em]">Les</span>
           </Link>
           <div className="hidden items-center gap-1 md:flex">
             {LINKS.map((l) => (

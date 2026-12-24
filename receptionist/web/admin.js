@@ -348,7 +348,7 @@
     if (auth.local_dev_mode) {
       banner.textContent = "Local Dev Mode — set ADMIN_PASSWORD in .env to require sign-in.";
     } else {
-      banner.textContent = "Authenticated session — Samantha Control Plane";
+      banner.textContent = "Authenticated session — Les Control Plane";
       document.getElementById("btn-logout").classList.remove("hidden");
     }
     if (auth.auth_required && !auth.authenticated) {

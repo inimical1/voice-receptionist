@@ -102,7 +102,7 @@ def test_telemetry_hub_lifecycle() -> None:
     # Confirms call tracking records transcripts, tools, timing, and barge-ins.
     hub = TelemetryHub()
     cid = hub.start_call(transport="livekit")
-    hub.record_transcript(cid, "user", "Hi Samantha", "en-IN")
+    hub.record_transcript(cid, "user", "Hi Les", "en-IN")
     hub.record_tool(cid, "check_availability", True, "Checked slots")
     hub.record_timing(cid, 950.5)
     hub.record_barge_in(cid)

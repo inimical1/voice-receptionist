@@ -660,7 +660,7 @@
           },
         });
       } catch (err) {
-        throw new Error("Microphone permission denied. Please allow microphone access to talk with Samantha.");
+        throw new Error("Microphone permission denied. Please allow microphone access to talk with Les.");
       }
 
       const micSource = audioContext.createMediaStreamSource(micStream);

@@ -26,7 +26,7 @@ const robotoMono = Roboto_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Samantha — AI Voice Receptionist for any local business",
+  title: "Les — AI Voice Receptionist for any local business",
   description:
     "Deploy a custom AI voice receptionist in minutes. Answers every call, books appointments, and syncs your schedule 24/7.",
 };

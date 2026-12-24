@@ -1328,7 +1328,7 @@ wheels = [
 ]
 
 [[package]]
-name = "samantha"
+name = "les"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

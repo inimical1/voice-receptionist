@@ -157,7 +157,7 @@ async def test_llm_client_stream_raises_on_tool_calls(monkeypatch):
 @pytest.mark.anyio
 async def test_orchestrator_streams_sentences_into_tts(salon_config):
     # Streaming path synthesizes each sentence as it completes and emits a single transcript.
-    fake_llm = StreamingFakeLLM(["Welcome to Samantha Salon. ", "We are open today."])
+    fake_llm = StreamingFakeLLM(["Welcome to Les Salon. ", "We are open today."])
     tts = MockTTS(duration_per_word_ms=10)
     transport = _DummyTransport()
     orch = CallOrchestrator(
@@ -174,7 +174,7 @@ async def test_orchestrator_streams_sentences_into_tts(salon_config):
 
     transcripts = [e for e in transport.events if e.get("type") == "transcript" and e.get("role") == "agent"]
     assert len(transcripts) == 1
-    assert transcripts[0]["text"] == "Welcome to Samantha Salon. We are open today."
+    assert transcripts[0]["text"] == "Welcome to Les Salon. We are open today."
     assert len(transport.audio) > 0
     assert fake_llm.stream_calls == 1
 

@@ -45,8 +45,8 @@ def create_caller_token(
 
 def create_agent_token(
     room_name: str = DEFAULT_ROOM_NAME,
-    agent_identity: str = "agent-samantha",
-    agent_name: str = "Samantha (Receptionist)",
+    agent_identity: str = "agent-les",
+    agent_name: str = "Les (Receptionist)",
     api_key: str = LIVEKIT_API_KEY,
     api_secret: str = LIVEKIT_API_SECRET,
 ) -> str:
@@ -176,7 +176,7 @@ class LiveKitCallSession:
 
         @self.room.on("track_subscribed")
         def on_track_subscribed(track: lk_rtc.Track, publication: Any, participant: lk_rtc.RemoteParticipant):
-            if track.kind == lk_rtc.TrackKind.KIND_AUDIO and participant.identity != "agent-samantha":
+            if track.kind == lk_rtc.TrackKind.KIND_AUDIO and participant.identity != "agent-les":
                 if self._audio_stream_task and not self._audio_stream_task.done():
                     self._audio_stream_task.cancel()
                 self._audio_stream_task = asyncio.create_task(self._process_remote_audio_stream(track))
@@ -187,7 +187,7 @@ class LiveKitCallSession:
             # Only stop the agent once every remote caller has left the room.
             room = self.room
             if room is not None:
-                remaining = [p for p in room.remote_participants.values() if p.identity != "agent-samantha"]
+                remaining = [p for p in room.remote_participants.values() if p.identity != "agent-les"]
                 if remaining:
                     logger.info(f"{len(remaining)} caller(s) still in room; keeping agent session alive.")
                     return
@@ -217,7 +217,7 @@ class LiveKitCallSession:
         await self.room.local_participant.publish_track(self.audio_track, pub_options)
         if self.orchestrator:
             asyncio.create_task(self.orchestrator.warm_up())
-        logger.info(f"Agent connected to LiveKit room '{self.room_name}' as 'agent-samantha'.")
+        logger.info(f"Agent connected to LiveKit room '{self.room_name}' as 'agent-les'.")
 
     async def stop(self) -> None:
         """Disconnects the agent from the LiveKit room and cleans up resources."""

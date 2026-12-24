@@ -1,7 +1,7 @@
 services:
   db:
     image: postgres:16
-    container_name: samantha-db
+    container_name: les-db
     environment:
       POSTGRES_DB: receptionist
       POSTGRES_USER: receptionist
@@ -20,7 +20,7 @@ services:
 
   livekit:
     image: livekit/livekit-server:latest
-    container_name: samantha-livekit
+    container_name: les-livekit
     command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1
     ports:
       - "127.0.0.1:7880:7880"

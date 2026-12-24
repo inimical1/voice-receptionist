@@ -1,5 +1,5 @@
 business:
-  name: "Samantha Salon"
+  name: "Les Salon"
   type: salon
   timezone: Asia/Kolkata
   languages: [en, hi, ta]

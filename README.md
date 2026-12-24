@@ -1,4 +1,4 @@
-# Samantha — Universal AI Voice Receptionist
+# Les — Universal AI Voice Receptionist
 
 A universal, config-driven AI voice receptionist platform for any service business (salons, clinics, restaurants, helpdesks, and custom businesses).
 

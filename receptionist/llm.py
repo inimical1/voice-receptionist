@@ -123,7 +123,7 @@ class MockLLMClient:
             )
 
         return LLMResponse(
-            content="Hello! Thank you for calling Samantha Salon. We offer haircuts, styling, facials, and coloring. How can I help you today?",
+            content="Hello! Thank you for calling Les Salon. We offer haircuts, styling, facials, and coloring. How can I help you today?",
             tool_calls=[],
         )
 

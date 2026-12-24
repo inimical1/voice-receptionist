@@ -148,7 +148,12 @@ def probe_providers(
     pipeline = (active_pipeline or str(settings.get("active_pipeline") or "")).strip().lower()
     default_provider = PIPELINE_DEFAULT_PROVIDER.get(pipeline)
     if pipeline == "stage_cloud":
-        default_provider = "sarvam"
+        # The default provider for the stage composer is the one resolving the LLM stage.
+        default_provider = STAGE_PROVIDER_ID["llm"].get(resolve_stage("llm", settings))
+    elif pipeline == "deepgram_gemini":
+        default_provider = "deepgram"
+    elif pipeline == "offline_mock":
+        default_provider = None
 
     rows: list[dict[str, Any]] = []
     for item in PROVIDER_CATALOG:
@@ -184,49 +189,65 @@ def probe_providers(
     }
 
 
+# Which provider id backs each stage name (used to enforce the enabled/disabled matrix).
+STAGE_PROVIDER_ID = {
+    "stt": {"sarvam": "sarvam", "deepgram": "deepgram", "openai": "openai", "azure": "azure", "local": "local"},
+    "llm": {"sarvam": "sarvam", "gemini": "google", "openai": "openai", "grok": "grok", "local": "local"},
+    "tts": {"sarvam": "sarvam", "deepgram": "deepgram", "openai": "openai", "elevenlabs": "elevenlabs", "local": "local"},
+}
+
+PIPELINE_PROVIDER_ID = {
+    "gemini_live": "google",
+    "deepgram_gemini": "deepgram",
+    "modular_sarvam": "sarvam",
+    "local_ai": "local",
+}
+
+
+def provider_enabled(provider_id: str, settings: dict[str, Any]) -> bool:
+    # True when the provider is not disabled in the Admin provider matrix.
+    return provider_id not in set(disabled_providers(settings))
+
+
+def stage_candidates(stage: str) -> list[str]:
+    # Ordered fallback list for a stage (configured + enabled providers are preferred in resolve_stage).
+    if stage == "stt":
+        return ["sarvam", "deepgram", "openai", "azure", "local"]
+    if stage == "llm":
+        return ["sarvam", "gemini", "openai", "grok", "local"]
+    return ["sarvam", "deepgram", "openai", "elevenlabs", "local"]
+
+
 def resolve_stage(stage: str, settings: dict[str, Any]) -> str:
-    # Resolves which provider handles a pipeline stage (stt/llm/tts) from settings.
+    # Resolves the provider for a stage, honoring the enabled/disabled matrix and available credentials.
     key = {"stt": "stage_stt", "llm": "stage_llm", "tts": "stage_tts"}[stage]
     raw = str(settings.get(key) or "").strip().lower()
     options = {"stt": STAGE_STT_OPTIONS, "llm": STAGE_LLM_OPTIONS, "tts": STAGE_TTS_OPTIONS}[stage]
-    if raw in options:
+    stage_providers = STAGE_PROVIDER_ID[stage]
+
+    def usable(name: str) -> bool:
+        pid = stage_providers.get(name, name)
+        return provider_enabled(pid, settings) and (pid == "local" or provider_configured(pid) or provider_configured(name))
+
+    if raw in options and usable(raw):
         return raw
-    # Sensible default derived from whichever cloud keys are actually configured.
-    if stage == "stt":
-        if provider_configured("sarvam"):
-            return "sarvam"
-        if provider_configured("deepgram"):
-            return "deepgram"
-        if provider_configured("openai"):
-            return "openai"
-        return "local"
-    if stage == "llm":
-        if provider_configured("sarvam"):
-            return "sarvam"
-        if provider_configured("google"):
-            return "gemini"
-        if provider_configured("openai"):
-            return "openai"
-        if provider_configured("grok"):
-            return "grok"
-        return "local"
-    if provider_configured("sarvam"):
-        return "sarvam"
-    if provider_configured("deepgram"):
-        return "deepgram"
-    if provider_configured("openai"):
-        return "openai"
-    if provider_configured("elevenlabs"):
-        return "elevenlabs"
-    return "local"
+    # Otherwise walk the ordered candidates and pick the first enabled+configured provider.
+    for name in stage_candidates(stage):
+        pid = stage_providers.get(name, name)
+        if provider_enabled(pid, settings) and (pid == "local" or provider_configured(pid)):
+            return name
+    # Last resort: local stage (still gated by the matrix).
+    return "local" if provider_enabled("local", settings) else options[0]
 
 
-def build_stt(provider: str | None) -> BaseSTT | None:
-    # Constructs a cloud STT adapter for the requested stage provider (None when unconfigured).
+def build_stt(provider: str | None, settings: dict[str, Any] | None = None) -> BaseSTT | None:
+    # Constructs a cloud STT adapter for the requested stage provider (None when unconfigured or disabled).
     from receptionist.deepgram_service import DeepgramSTT
     from receptionist.local_ai import LocalSTT
 
     name = (provider or "").strip().lower()
+    if settings is not None and not provider_enabled(STAGE_PROVIDER_ID["stt"].get(name, name), settings):
+        return None
     if name == "sarvam" and provider_configured("sarvam"):
         return SarvamSTT(api_key=provider_env("sarvam")["api_key"])
     if name == "deepgram" and provider_configured("deepgram"):
@@ -240,12 +261,14 @@ def build_stt(provider: str | None) -> BaseSTT | None:
     return None
 
 
-def build_tts(provider: str | None) -> BaseTTS | None:
-    # Constructs a cloud TTS adapter for the requested stage provider (None when unconfigured).
+def build_tts(provider: str | None, settings: dict[str, Any] | None = None) -> BaseTTS | None:
+    # Constructs a cloud TTS adapter for the requested stage provider (None when unconfigured or disabled).
     from receptionist.deepgram_service import DeepgramTTS
     from receptionist.local_ai import LocalTTS
 
     name = (provider or "").strip().lower()
+    if settings is not None and not provider_enabled(STAGE_PROVIDER_ID["tts"].get(name, name), settings):
+        return None
     if name == "sarvam" and provider_configured("sarvam"):
         return SarvamTTS(api_key=provider_env("sarvam")["api_key"])
     if name == "deepgram" and provider_configured("deepgram"):
@@ -259,12 +282,14 @@ def build_tts(provider: str | None) -> BaseTTS | None:
     return None
 
 
-def build_llm(provider: str | None):
-    # Constructs an LLM client configured for the requested stage provider.
+def build_llm(provider: str | None, settings: dict[str, Any] | None = None):
+    # Constructs an LLM client configured for the requested stage provider (None when disabled).
     from receptionist.llm import LLMClient
     from receptionist.local_ai import LocalLLM
 
     name = (provider or "").strip().lower()
+    if settings is not None and not provider_enabled(STAGE_PROVIDER_ID["llm"].get(name, name), settings):
+        return None
     if name == "local":
         return LocalLLM()
     if name == "gemini" and provider_configured("google"):

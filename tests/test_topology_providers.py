@@ -127,3 +127,50 @@ def test_admin_status_includes_topology_fields(monkeypatch: pytest.MonkeyPatch) 
     assert len(topo["models"]) == 3
     assert len(topo["providers"]) == len(providers.PROVIDER_CATALOG)
     assert {x["id"] for x in topo["legend"]} == {"ready", "disabled", "not_ready", "default"}
+
+
+def test_disabled_provider_is_excluded_from_stage_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Disabling a provider in the matrix must make resolve_stage skip it and build_* refuse it.
+    monkeypatch.setenv("SARVAM_API_KEY", "fake-sarvam")
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "fake-dg")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-gemini")
+    settings = {
+        "disabled_providers": ["sarvam", "grok", "elevenlabs"],
+        "stage_stt": "sarvam",
+        "stage_llm": "sarvam",
+        "stage_tts": "sarvam",
+    }
+    assert providers.provider_enabled("sarvam", settings) is False
+    assert providers.resolve_stage("stt", settings) == "deepgram"
+    assert providers.resolve_stage("llm", settings) == "gemini"
+    assert providers.resolve_stage("tts", settings) == "deepgram"
+    assert providers.build_stt("sarvam", settings) is None
+    assert providers.build_tts("sarvam", settings) is None
+    assert providers.build_llm("sarvam", settings) is None
+
+
+def test_session_factory_enforces_disabled_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A named pipeline whose provider is disabled falls back instead of running the disabled provider.
+    from receptionist import session_factory as sf_module
+
+    cfg = load_business_config(Path(__file__).parent.parent / "config" / "businesses" / "salon.yaml")
+    transport = _DummyTransport()
+    monkeypatch.setenv("SARVAM_API_KEY", "fake-sarvam")
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "fake-dg")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-gemini")
+    monkeypatch.delenv("ACTIVE_PIPELINE", raising=False)
+    monkeypatch.setattr(
+        sf_module,
+        "load_settings",
+        lambda *a, **k: {
+            "active_pipeline": "gemini_live",
+            "disabled_providers": ["google", "sarvam", "grok", "elevenlabs"],
+            "stage_stt": "deepgram",
+            "stage_llm": "openai",
+            "stage_tts": "deepgram",
+        },
+    )
+    session = create_call_session(transport, cfg)
+    assert type(session).__name__ == "CallOrchestrator"
+    assert type(session.stt).__name__ == "DeepgramSTT"
+    assert type(session.tts).__name__ == "DeepgramTTS"

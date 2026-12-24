@@ -130,16 +130,29 @@ def _build_topology(
     pipeline = str(settings.get("active_pipeline") or "gemini_live")
     pbx_ok = bool(ari_health.get("ok") or audiosocket_health.get("ok"))
     pbx_status = "ready" if pbx_ok else ("not_ready" if audiosocket_health.get("enabled") else "disabled")
-    engine_ok = bool(db_health.get("ok"))
     ari_calls = int(ari_health.get("active_calls") or 0)
 
-    from receptionist.providers import resolve_stage
+    from receptionist.providers import (
+        PIPELINE_PROVIDER_ID,
+        provider_enabled,
+        resolve_stage,
+    )
 
     stages = {
         "stt": resolve_stage("stt", settings),
         "llm": resolve_stage("llm", settings),
         "tts": resolve_stage("tts", settings),
     }
+    # Engine is healthy only when Postgres is up and the active pipeline can actually run.
+    pipeline_provider = PIPELINE_PROVIDER_ID.get(pipeline)
+    pipeline_runnable = True if pipeline_provider is None else provider_enabled(pipeline_provider, settings)
+    if pipeline in ("stage_cloud", "modular_sarvam") or pipeline_provider is None:
+        # Stage resolution always yields a usable local fallback when it is enabled.
+        pipeline_runnable = any(
+            provider_enabled(pid, settings)
+            for pid in ("sarvam", "deepgram", "google", "openai", "local")
+        )
+    engine_ok = bool(db_health.get("ok")) and pipeline_runnable
 
     return {
         "pbx": {
@@ -280,10 +293,17 @@ async def admin_status() -> dict[str, Any]:
     latencies = [c["avg_response_ms"] for c in calls if isinstance(c.get("avg_response_ms"), (int, float))]
     avg_latency = round(sum(latencies) / len(latencies), 1) if latencies else None
 
+    from receptionist.providers import PIPELINE_PROVIDER_ID, provider_enabled
+
+    active_pipeline = str(settings.get("active_pipeline") or "").strip().lower()
+    pipeline_provider = PIPELINE_PROVIDER_ID.get(active_pipeline)
+    active_pipeline_runnable = True if pipeline_provider is None else provider_enabled(pipeline_provider, settings)
+
     return {
         "setup_completed": bool(settings.get("setup_completed", True)),
         "active_context": settings.get("active_context", "salon"),
         "active_pipeline": settings.get("active_pipeline"),
+        "active_pipeline_runnable": active_pipeline_runnable,
         "active_agent": settings.get("active_agent"),
         "llm_model": settings.get("llm_model"),
         "tts_speaker": settings.get("tts_speaker"),
@@ -300,7 +320,7 @@ async def admin_status() -> dict[str, Any]:
         "providers": providers,
         "topology": topology,
         "system": {
-            "healthy": bool(db_health.get("ok") and lk_health.get("ok")),
+            "healthy": bool(db_health.get("ok") and lk_health.get("ok") and topology["engine"]["ok"]),
             "active_calls": active_calls,
             "providers_ready": providers["ready_count"],
             "providers_total": providers["total_count"],

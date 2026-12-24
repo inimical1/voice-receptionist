@@ -35,8 +35,22 @@ def create_call_session(
     workspace_voice = str(voice_settings.get("voice") or "").strip() or None
     business_id = config.business_id or config.business.type
 
+    from receptionist.providers import PIPELINE_PROVIDER_ID, provider_enabled
+
+    def pipeline_allowed(name: str) -> bool:
+        # Enforces the Admin provider matrix: a pipeline whose provider is disabled must not run.
+        pid = PIPELINE_PROVIDER_ID.get(name)
+        if pid is None:
+            return True
+        if provider_enabled(pid, settings):
+            return True
+        logger.warning("Pipeline '%s' requires provider '%s', which is DISABLED in the provider matrix.", name, pid)
+        return False
+
     if pipeline == "gemini_live":
-        if os.environ.get("GEMINI_API_KEY", "").strip():
+        if not pipeline_allowed("gemini_live"):
+            pipeline = "modular_sarvam"
+        elif os.environ.get("GEMINI_API_KEY", "").strip():
             logger.info("Starting call with Gemini Live Realtime (%s)", transport_name)
             return GeminiLiveSession(
                 websocket,
@@ -44,11 +58,14 @@ def create_call_session(
                 transport_name=transport_name,
                 voice=workspace_voice,
             )
-        logger.warning("active_pipeline=gemini_live but GEMINI_API_KEY missing; falling back to modular_sarvam.")
-        pipeline = "modular_sarvam"
+        else:
+            logger.warning("active_pipeline=gemini_live but GEMINI_API_KEY missing; falling back to modular_sarvam.")
+            pipeline = "modular_sarvam"
 
     if pipeline == "deepgram_gemini":
-        if os.environ.get("DEEPGRAM_API_KEY", "").strip() and os.environ.get("GEMINI_API_KEY", "").strip():
+        if not pipeline_allowed("deepgram_gemini") or not provider_enabled("google", settings):
+            pipeline = "modular_sarvam"
+        elif os.environ.get("DEEPGRAM_API_KEY", "").strip() and os.environ.get("GEMINI_API_KEY", "").strip():
             logger.info("Starting call with Deepgram STT/TTS + Gemini Flash (%s)", transport_name)
             llm = LLMClient(
                 base_url="https://generativelanguage.googleapis.com/v1beta/openai",
@@ -64,22 +81,30 @@ def create_call_session(
                 transport_name=transport_name,
                 business_id=business_id,
             )
-        logger.warning("deepgram_gemini requires DEEPGRAM_API_KEY + GEMINI_API_KEY; falling back to modular_sarvam.")
-        pipeline = "modular_sarvam"
+        else:
+            logger.warning("deepgram_gemini requires DEEPGRAM_API_KEY + GEMINI_API_KEY; falling back to modular_sarvam.")
+            pipeline = "modular_sarvam"
 
     if pipeline == "local_ai":
-        from receptionist.local_ai import LocalLLM, LocalSTT, LocalTTS
+        if not pipeline_allowed("local_ai"):
+            pipeline = "modular_sarvam"
+        else:
+            from receptionist.local_ai import LocalLLM, LocalSTT, LocalTTS
 
-        logger.info("Starting call with Local AI pipeline (%s)", transport_name)
-        return CallOrchestrator(
-            websocket,
-            config,
-            stt=LocalSTT(),
-            tts=LocalTTS(),
-            client=LocalLLM(),
-            transport_name=transport_name,
-            business_id=business_id,
-        )
+            logger.info("Starting call with Local AI pipeline (%s)", transport_name)
+            return CallOrchestrator(
+                websocket,
+                config,
+                stt=LocalSTT(),
+                tts=LocalTTS(),
+                client=LocalLLM(),
+                transport_name=transport_name,
+                business_id=business_id,
+            )
+
+    if pipeline == "modular_sarvam" and not pipeline_allowed("modular_sarvam"):
+        logger.warning("modular_sarvam is disabled; resolving a permitted stage-wise pipeline instead.")
+        pipeline = "stage_cloud"
 
     if pipeline == "stage_cloud":
         from receptionist.providers import build_llm, build_stt, build_tts, resolve_stage
@@ -87,9 +112,9 @@ def create_call_session(
         stt_name = resolve_stage("stt", settings)
         llm_name = resolve_stage("llm", settings)
         tts_name = resolve_stage("tts", settings)
-        stage_stt = build_stt(stt_name)
-        stage_tts = build_tts(tts_name)
-        stage_llm = build_llm(llm_name)
+        stage_stt = build_stt(stt_name, settings)
+        stage_tts = build_tts(tts_name, settings)
+        stage_llm = build_llm(llm_name, settings)
         if stage_stt is not None and stage_tts is not None and stage_llm is not None:
             logger.info(
                 "Starting call with stage-wise cloud pipeline (%s): stt=%s llm=%s tts=%s",
@@ -121,6 +146,25 @@ def create_call_session(
             transport_name=transport_name,
             business_id=business_id,
         )
+
+    if not provider_enabled("sarvam", settings):
+        from receptionist.orchestrator import CallOrchestrator as _CO
+        from receptionist.providers import build_llm as _bllm, build_stt as _bstt, build_tts as _btts, resolve_stage as _rs
+
+        s_stt = _bstt(_rs("stt", settings), settings)
+        s_tts = _btts(_rs("tts", settings), settings)
+        s_llm = _bllm(_rs("llm", settings), settings)
+        if s_stt is not None and s_tts is not None and s_llm is not None:
+            logger.info("Sarvam disabled; using stage-wise providers (%s).", transport_name)
+            return _CO(
+                websocket,
+                config,
+                stt=s_stt,
+                tts=s_tts,
+                client=s_llm,
+                transport_name=transport_name,
+                business_id=business_id,
+            )
 
     # Default modular Sarvam AI pipeline (lets CallOrchestrator resolve providers cleanly)
     return CallOrchestrator(

@@ -27,7 +27,19 @@ Ensure Docker Desktop is running, then:
 - **`gemini_live`** *(Default, Free Tier)* — Bidirectional speech-to-speech (`gemini-3.8-live`, voice `Aoede`) with matched server VAD (`START_SENSITIVITY_HIGH`, `END_SENSITIVITY_HIGH`, `silenceDurationMs: 350`), continuous silence stream (`dtx: false` + `_silence_pump()`), auto-reconnect on socket drop, and live Postgres tool calling.
 - **`deepgram_gemini`** — Deepgram `nova-3` STT + `gemini-2.5-flash` LLM + Deepgram `aura-asteria-en` raw 16 kHz PCM TTS.
 - **`modular_sarvam`** — Sarvam AI `saaras:v4` STT + `sarvam-105b-conversations` LLM + `bulbul:v3` TTS (strongest for Hindi, Tamil, and Hinglish).
+- **`local_ai`** — Fully offline local stack: Whisper (`base.en`) STT + Ollama (`qwen2.5:0.5b-instruct`) LLM + Piper (`en_US-amy-medium`) TTS. No API keys required; start the servers with `./scripts/local_ai_stack.sh`.
+- **`stage_cloud`** — Stage-wise cloud composer: pick STT, LLM, and TTS providers independently from the Admin "Tools & Pipelines" tab (Sarvam, Deepgram, OpenAI, Gemini, Grok/xAI, Azure Speech, ElevenLabs, or Local).
 - **`offline_mock`** — 100% offline scripted fallback for zero-internet demos.
+
+## Admin Topology & Provider Matrix
+
+The Admin Control Plane (`/admin`) Dashboard shows a live infrastructure topology:
+
+- **Asterisk PBX** node — real ARI probe (`/ari/asterisk/info` + `/ari/channels` for live call count) and AudioSocket TCP listener probe. Enable the PBX with `docker compose -f asterisk/docker-compose.asterisk.yml up -d` and set `ASTERISK_ARI_URL` / `ASTERISK_ARI_USERNAME` / `ASTERISK_ARI_PASSWORD` (defaults match `asterisk/ari.conf`).
+- **AI Engine** node — Postgres health and active pipeline.
+- **Providers** matrix — OpenAI, Google, Deepgram, Sarvam, Grok, ElevenLabs, Local with Ready / Disabled / Not Ready states, a Default marker, and Enable/Disable toggles persisted to `config/settings.yaml`.
+- **Local AI Server** node and **Models** — live readiness probes for the local Whisper STT, Ollama LLM, and Piper TTS endpoints.
+- A **system bar** summarizing overall health, active calls, providers ready (`n/total`), and local models loaded (`n/3`).
 
 ## Measured Latency Improvements
 

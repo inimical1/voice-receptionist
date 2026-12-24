@@ -516,6 +516,8 @@ export default function BuildPage() {
                       <option value="gemini_live">Gemini Live (speech-to-speech)</option>
                       <option value="deepgram_gemini">Deepgram + Gemini Flash</option>
                       <option value="modular_sarvam">Sarvam modular (Indic languages)</option>
+                      <option value="local_ai">Local AI (offline)</option>
+                      <option value="stage_cloud">Cloud pipeline (stage-wise)</option>
                       <option value="offline_mock">Offline demo (mock)</option>
                     </select>
                   </label>

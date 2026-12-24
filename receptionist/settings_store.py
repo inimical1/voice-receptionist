@@ -40,6 +40,18 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "audiosocket_host": "0.0.0.0",
     "audiosocket_port": 9092,
     "transfer_extension": "200",
+    # Provider matrix enable/disable and stage-wise cloud pipeline selection.
+    "disabled_providers": ["grok", "elevenlabs"],
+    "stage_stt": "sarvam",
+    "stage_llm": "sarvam",
+    "stage_tts": "sarvam",
+    # Local AI server endpoints (Whisper-compatible STT, Ollama-compatible LLM, Piper-compatible TTS).
+    "local_stt_url": "http://127.0.0.1:8081/inference",
+    "local_stt_model": "base.en",
+    "local_llm_url": "http://127.0.0.1:11434/v1",
+    "local_llm_model": "qwen2.5:0.5b-instruct",
+    "local_tts_url": "http://127.0.0.1:5002",
+    "local_tts_model": "en_US-amy-medium",
 }
 
 PIPELINES_CATALOG: list[dict[str, Any]] = [
@@ -69,6 +81,24 @@ PIPELINES_CATALOG: list[dict[str, Any]] = [
         "tts": "bulbul:v3 (priya)",
         "transports": ["LiveKit WebRTC", "WebSocket", "Asterisk AudioSocket"],
         "cost": "Cloud API (Sarvam credits)",
+    },
+    {
+        "id": "local_ai",
+        "name": "Local AI (Offline: Whisper + Ollama + Piper)",
+        "stt": "Whisper base.en (local)",
+        "llm": "qwen2.5:0.5b-instruct (local)",
+        "tts": "Piper en_US-amy-medium (local)",
+        "transports": ["LiveKit WebRTC", "WebSocket", "Asterisk AudioSocket"],
+        "cost": "Free (fully offline, no API keys)",
+    },
+    {
+        "id": "stage_cloud",
+        "name": "Cloud Pipeline (Stage-wise Composer)",
+        "stt": "Configurable stage_stt",
+        "llm": "Configurable stage_llm",
+        "tts": "Configurable stage_tts",
+        "transports": ["LiveKit WebRTC", "WebSocket", "Asterisk AudioSocket"],
+        "cost": "Depends on selected cloud providers",
     },
     {
         "id": "offline_mock",

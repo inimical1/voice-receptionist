@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import socket
 import time
 from pathlib import Path
 from typing import Any
@@ -104,6 +105,102 @@ def _check_livekit_health() -> dict[str, Any]:
         return {"ok": False, "url": LIVEKIT_URL}
 
 
+def _check_audiosocket_health(port: int, enabled: bool) -> dict[str, Any]:
+    # Probes the AudioSocket TCP listener with a real socket connect.
+    if not enabled:
+        return {"ok": False, "enabled": False, "port": port, "error": "disabled"}
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return {"ok": True, "enabled": True, "port": port}
+    except OSError:
+        return {"ok": False, "enabled": True, "port": port, "error": "unreachable"}
+
+
+def _build_topology(
+    settings: dict[str, Any],
+    db_health: dict[str, Any],
+    lk_health: dict[str, Any],
+    ari_health: dict[str, Any],
+    audiosocket_health: dict[str, Any],
+    local_ai: dict[str, Any],
+    providers: dict[str, Any],
+    active_calls: int,
+) -> dict[str, Any]:
+    # Builds the infrastructure topology graph rendered by the Admin console.
+    pipeline = str(settings.get("active_pipeline") or "gemini_live")
+    pbx_ok = bool(ari_health.get("ok") or audiosocket_health.get("ok"))
+    pbx_status = "ready" if pbx_ok else ("not_ready" if audiosocket_health.get("enabled") else "disabled")
+    engine_ok = bool(db_health.get("ok"))
+    ari_calls = int(ari_health.get("active_calls") or 0)
+
+    from receptionist.providers import resolve_stage
+
+    stages = {
+        "stt": resolve_stage("stt", settings),
+        "llm": resolve_stage("llm", settings),
+        "tts": resolve_stage("tts", settings),
+    }
+
+    return {
+        "pbx": {
+            "id": "pbx",
+            "name": "Asterisk",
+            "subtitle": "PBX",
+            "status": pbx_status,
+            "ok": pbx_ok,
+            "ari_connected": bool(ari_health.get("ok")),
+            "ari": ari_health,
+            "audiosocket": audiosocket_health,
+            "calls": ari_calls,
+        },
+        "engine": {
+            "id": "engine",
+            "name": "AI Engine",
+            "subtitle": "Core",
+            "status": "ready" if engine_ok else "not_ready",
+            "ok": engine_ok,
+            "pipeline": pipeline,
+            "stages": stages,
+        },
+        "transports": {
+            "livekit": {"ok": bool(lk_health.get("ok")), "url": lk_health.get("url")},
+            "postgres": {"ok": bool(db_health.get("ok"))},
+            "active_calls": active_calls,
+        },
+        "local_ai": local_ai,
+        "providers": providers["providers"],
+        "models": [
+            {
+                "id": "stt",
+                "label": "STT",
+                "name": local_ai["models"]["stt"]["name"],
+                "ok": local_ai["models"]["stt"]["ok"],
+                "source": stages["stt"],
+            },
+            {
+                "id": "llm",
+                "label": "LLM",
+                "name": local_ai["models"]["llm"]["name"],
+                "ok": local_ai["models"]["llm"]["ok"],
+                "source": stages["llm"],
+            },
+            {
+                "id": "tts",
+                "label": "TTS",
+                "name": local_ai["models"]["tts"]["name"],
+                "ok": local_ai["models"]["tts"]["ok"],
+                "source": stages["tts"],
+            },
+        ],
+        "legend": [
+            {"id": "ready", "label": "Ready"},
+            {"id": "disabled", "label": "Disabled"},
+            {"id": "not_ready", "label": "Not Ready"},
+            {"id": "default", "label": "Default"},
+        ],
+    }
+
+
 @router.get("/admin")
 async def get_admin_page() -> FileResponse:
     # Serves the self-hosted Admin Control Plane UI.
@@ -154,10 +251,31 @@ async def admin_logout(response: Response) -> dict[str, Any]:
 
 @router.get("/api/admin/status", dependencies=[Depends(require_admin)])
 async def admin_status() -> dict[str, Any]:
-    # Returns system dashboard metrics, component health, and active call summary (no secrets).
+    # Returns system dashboard metrics, component health, topology, and active call summary (no secrets).
+    from receptionist.ari import probe_ari
+    from receptionist.local_ai import probe_local_ai
+    from receptionist.providers import probe_providers
+
     settings = load_settings()
     db_health = _check_postgres_health()
     lk_health = _check_livekit_health()
+    audiosocket_enabled = os.environ.get("AUDIOSOCKET_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
+    audiosocket_port = int(settings.get("audiosocket_port", 9092))
+    audiosocket_health = _check_audiosocket_health(audiosocket_port, audiosocket_enabled)
+    ari_health = probe_ari()
+    local_ai = probe_local_ai()
+    active_calls = len(telemetry.list_active_calls())
+    providers = probe_providers(settings, local_probe=local_ai)
+    topology = _build_topology(
+        settings,
+        db_health,
+        lk_health,
+        ari_health,
+        audiosocket_health,
+        local_ai,
+        providers,
+        active_calls,
+    )
     calls = telemetry.list_calls(limit=50)
     latencies = [c["avg_response_ms"] for c in calls if isinstance(c.get("avg_response_ms"), (int, float))]
     avg_latency = round(sum(latencies) / len(latencies), 1) if latencies else None
@@ -172,12 +290,26 @@ async def admin_status() -> dict[str, Any]:
         "gemini_key_configured": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
         "deepgram_key_configured": bool(os.environ.get("DEEPGRAM_API_KEY", "").strip()),
         "sarvam_key_configured": bool(os.environ.get("SARVAM_API_KEY", "").strip()),
-        "audiosocket_enabled": os.environ.get("AUDIOSOCKET_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"},
-        "audiosocket_port": int(settings.get("audiosocket_port", 9092)),
+        "audiosocket_enabled": audiosocket_enabled,
+        "audiosocket_port": audiosocket_port,
+        "audiosocket": audiosocket_health,
+        "ari": ari_health,
         "postgres": db_health,
         "livekit": lk_health,
+        "local_ai": local_ai,
+        "providers": providers,
+        "topology": topology,
+        "system": {
+            "healthy": bool(db_health.get("ok") and lk_health.get("ok")),
+            "active_calls": active_calls,
+            "providers_ready": providers["ready_count"],
+            "providers_total": providers["total_count"],
+            "local_models_loaded": local_ai["loaded"],
+            "local_models_total": local_ai["total"],
+            "all_local_loaded": local_ai["connected"],
+        },
         "counts": {
-            "active_calls": len(telemetry.list_active_calls()),
+            "active_calls": active_calls,
             "total_calls": len(calls),
             "booked_appointments": db_health["booked_appointments"],
             "backups": len(list_backups()),
@@ -313,3 +445,44 @@ async def get_tools_inventory() -> dict[str, Any]:
 async def get_pipelines_inventory() -> dict[str, Any]:
     # Returns available voice pipelines and transport options.
     return {"pipelines": PIPELINES_CATALOG}
+
+
+@router.post("/api/admin/providers/{provider_id}/toggle", dependencies=[Depends(require_admin)])
+async def toggle_provider(provider_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    # Enables or disables a provider in the matrix and persists the choice in settings.yaml.
+    from receptionist.providers import PROVIDER_CATALOG, disabled_providers, probe_providers
+    from receptionist.local_ai import probe_local_ai
+
+    known = {p["id"] for p in PROVIDER_CATALOG}
+    if provider_id not in known:
+        raise HTTPException(status_code=404, detail="Unknown provider.")
+    enabled = bool(payload.get("enabled", True))
+    settings = load_settings()
+    disabled = set(disabled_providers(settings))
+    if enabled:
+        disabled.discard(provider_id)
+    else:
+        disabled.add(provider_id)
+    saved, backup = save_settings({"disabled_providers": sorted(disabled)})
+    local_ai = probe_local_ai()
+    matrix = probe_providers(saved, local_probe=local_ai)
+    return {"ok": True, "providers": matrix, "backup": backup}
+
+
+@router.post("/api/admin/providers/{provider_id}/test", dependencies=[Depends(require_admin)])
+async def test_provider(provider_id: str) -> dict[str, Any]:
+    # Performs a lightweight readiness check for a provider.
+    from receptionist.providers import PROVIDER_CATALOG, probe_provider_key
+
+    if provider_id not in {p["id"] for p in PROVIDER_CATALOG}:
+        raise HTTPException(status_code=404, detail="Unknown provider.")
+    result = await probe_provider_key(provider_id)
+    return {"provider": provider_id, **result}
+
+
+@router.get("/api/admin/local-ai", dependencies=[Depends(require_admin)])
+async def get_local_ai_status() -> dict[str, Any]:
+    # Returns readiness of local STT/LLM/TTS model servers.
+    from receptionist.local_ai import probe_local_ai
+
+    return probe_local_ai()

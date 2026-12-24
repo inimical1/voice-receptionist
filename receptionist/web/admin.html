@@ -55,6 +55,74 @@
 
       <!-- DASHBOARD -->
       <section id="tab-dashboard" class="panel active">
+        <div class="system-bar" id="system-bar">
+          <span class="sys-item"><i class="dot dot--ok"></i><strong id="sys-health">Checking…</strong></span>
+          <span class="sys-item" id="sys-calls">0 calls</span>
+          <span class="sys-item" id="sys-providers">0/0 providers ready</span>
+          <span class="sys-item" id="sys-local">0/3 local models loaded</span>
+        </div>
+
+        <div class="card topology-card">
+          <div class="row-between">
+            <h2>System Topology</h2>
+            <span class="muted" id="topology-updated"></span>
+          </div>
+          <div class="topology" id="topology">
+            <div class="topo-row topo-row--top">
+              <div class="topo-node" id="node-pbx">
+                <span class="topo-node__kicker">PBX</span>
+                <strong class="topo-node__title">Asterisk</strong>
+                <div class="topo-node__meta" id="node-pbx-meta">Checking…</div>
+                <div class="topo-node__foot" id="node-pbx-foot"></div>
+              </div>
+              <div class="topo-arrow" aria-hidden="true">→</div>
+              <div class="topo-node topo-node--engine" id="node-engine">
+                <span class="topo-node__kicker">Core</span>
+                <strong class="topo-node__title">AI Engine</strong>
+                <div class="topo-node__meta" id="node-engine-meta">Checking…</div>
+                <div class="topo-node__foot" id="node-engine-foot"></div>
+              </div>
+              <div class="topo-arrow" aria-hidden="true">→</div>
+              <div class="topo-providers">
+                <span class="topo-label">PROVIDERS</span>
+                <div class="provider-grid" id="provider-grid"></div>
+              </div>
+            </div>
+
+            <div class="topo-row topo-row--bottom">
+              <div class="topo-pipelines">
+                <span class="topo-label">PIPELINES</span>
+                <div class="pipeline-card" id="pipeline-local">
+                  <strong>local pipeline</strong>
+                  <span>stt <em id="pl-stt">local</em></span>
+                  <span>llm <em id="pl-llm">local</em></span>
+                  <span>tts <em id="pl-tts">local</em></span>
+                </div>
+                <div class="pipeline-card" id="pipeline-cloud">
+                  <strong>cloud pipeline</strong>
+                  <span>stt <em id="pc-stt">—</em></span>
+                  <span>llm <em id="pc-llm">—</em></span>
+                  <span>tts <em id="pc-tts">—</em></span>
+                </div>
+              </div>
+              <div class="topo-arrow" aria-hidden="true">←</div>
+              <div class="topo-node" id="node-local-ai">
+                <span class="topo-node__kicker">LOCAL AI SERVER</span>
+                <strong class="topo-node__title">Local AI</strong>
+                <div class="topo-node__meta" id="node-local-ai-meta">Checking…</div>
+                <div class="topo-node__foot" id="node-local-ai-foot"></div>
+              </div>
+              <div class="topo-arrow" aria-hidden="true">→</div>
+              <div class="topo-models">
+                <span class="topo-label">MODELS</span>
+                <div class="model-grid" id="model-grid"></div>
+              </div>
+            </div>
+
+            <div class="topo-legend" id="topo-legend"></div>
+          </div>
+        </div>
+
         <div class="stat-grid">
           <div class="card stat-card"><span class="stat-label">Active Calls</span><strong id="stat-active-calls">--</strong></div>
           <div class="card stat-card"><span class="stat-label">Booked Appointments</span><strong id="stat-booked">--</strong></div>
@@ -97,6 +165,8 @@ docker compose -f asterisk/docker-compose.asterisk.yml up -d</pre>
                 <option value="gemini_live">Gemini Live Realtime (Speech-to-Speech ⭐)</option>
                 <option value="deepgram_gemini">Deepgram Nova-3/Aura + Gemini Flash</option>
                 <option value="modular_sarvam">Sarvam Modular (Indic + English)</option>
+                <option value="local_ai">Local AI (Whisper + Ollama + Piper, offline)</option>
+                <option value="stage_cloud">Cloud Pipeline (Stage-wise Composer)</option>
                 <option value="offline_mock">Offline Demo / Mock (₹0)</option>
               </select>
             </label>
@@ -124,6 +194,8 @@ docker compose -f asterisk/docker-compose.asterisk.yml up -d</pre>
                 <option value="gemini_live">gemini_live (Realtime ⭐)</option>
                 <option value="deepgram_gemini">deepgram_gemini ($200 free)</option>
                 <option value="modular_sarvam">modular_sarvam (Hindi/Tamil)</option>
+                <option value="local_ai">local_ai (offline Whisper+Ollama+Piper)</option>
+                <option value="stage_cloud">stage_cloud (stage-wise composer)</option>
                 <option value="offline_mock">offline_mock</option>
               </select>
             </label>
@@ -184,6 +256,48 @@ docker compose -f asterisk/docker-compose.asterisk.yml up -d</pre>
 
       <!-- TOOLS & PIPELINES -->
       <section id="tab-pipelines" class="panel">
+        <div class="card">
+          <h2>Stage-wise Pipeline Composer</h2>
+          <p class="muted">Mix providers independently for STT, LLM, and TTS. Used when the active pipeline is <code>stage_cloud</code>.</p>
+          <form id="stage-form" class="form-grid">
+            <label>STT Provider
+              <select id="stage-stt">
+                <option value="sarvam">Sarvam (saaras:v4)</option>
+                <option value="deepgram">Deepgram (nova-3)</option>
+                <option value="openai">OpenAI (Whisper)</option>
+                <option value="azure">Azure Speech</option>
+                <option value="local">Local (Whisper)</option>
+              </select>
+            </label>
+            <label>LLM Provider
+              <select id="stage-llm">
+                <option value="sarvam">Sarvam (105b)</option>
+                <option value="gemini">Google Gemini Flash</option>
+                <option value="openai">OpenAI</option>
+                <option value="grok">Grok (xAI)</option>
+                <option value="local">Local (Ollama)</option>
+              </select>
+            </label>
+            <label>TTS Provider
+              <select id="stage-tts">
+                <option value="sarvam">Sarvam (Bulbul v3)</option>
+                <option value="deepgram">Deepgram (Aura)</option>
+                <option value="openai">OpenAI TTS</option>
+                <option value="elevenlabs">ElevenLabs</option>
+                <option value="local">Local (Piper)</option>
+              </select>
+            </label>
+            <label>Local STT URL<input id="local-stt-url" type="text" placeholder="http://127.0.0.1:8081/inference"></label>
+            <label>Local STT Model<input id="local-stt-model" type="text" placeholder="base.en"></label>
+            <label>Local LLM URL<input id="local-llm-url" type="text" placeholder="http://127.0.0.1:11434/v1"></label>
+            <label>Local LLM Model<input id="local-llm-model" type="text" placeholder="qwen2.5:0.5b-instruct"></label>
+            <label>Local TTS URL<input id="local-tts-url" type="text" placeholder="http://127.0.0.1:5000"></label>
+            <label>Local TTS Model<input id="local-tts-model" type="text" placeholder="en_US-amy-medium"></label>
+            <div class="form-actions full-row">
+              <button type="submit" class="btn btn-primary">Save Composer Settings</button>
+            </div>
+          </form>
+        </div>
         <div class="card">
           <h2>Voice Pipelines</h2>
           <div id="pipelines-list" class="stack-list"></div>

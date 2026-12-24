@@ -16,3 +16,4 @@ recordings/
 .ruff_cache/
 benchmarks/noise/
 .session_secret
+config/backups/

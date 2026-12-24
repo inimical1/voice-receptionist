@@ -67,6 +67,49 @@ def create_call_session(
         logger.warning("deepgram_gemini requires DEEPGRAM_API_KEY + GEMINI_API_KEY; falling back to modular_sarvam.")
         pipeline = "modular_sarvam"
 
+    if pipeline == "local_ai":
+        from receptionist.local_ai import LocalLLM, LocalSTT, LocalTTS
+
+        logger.info("Starting call with Local AI pipeline (%s)", transport_name)
+        return CallOrchestrator(
+            websocket,
+            config,
+            stt=LocalSTT(),
+            tts=LocalTTS(),
+            client=LocalLLM(),
+            transport_name=transport_name,
+            business_id=business_id,
+        )
+
+    if pipeline == "stage_cloud":
+        from receptionist.providers import build_llm, build_stt, build_tts, resolve_stage
+
+        stt_name = resolve_stage("stt", settings)
+        llm_name = resolve_stage("llm", settings)
+        tts_name = resolve_stage("tts", settings)
+        stage_stt = build_stt(stt_name)
+        stage_tts = build_tts(tts_name)
+        stage_llm = build_llm(llm_name)
+        if stage_stt is not None and stage_tts is not None and stage_llm is not None:
+            logger.info(
+                "Starting call with stage-wise cloud pipeline (%s): stt=%s llm=%s tts=%s",
+                transport_name,
+                stt_name,
+                llm_name,
+                tts_name,
+            )
+            return CallOrchestrator(
+                websocket,
+                config,
+                stt=stage_stt,
+                tts=stage_tts,
+                client=stage_llm,
+                transport_name=transport_name,
+                business_id=business_id,
+            )
+        logger.warning("stage_cloud: one or more stage providers unavailable; falling back to modular_sarvam.")
+        pipeline = "modular_sarvam"
+
     if pipeline == "offline_mock":
         logger.info("Starting call with Offline Mock pipeline (%s)", transport_name)
         return CallOrchestrator(

@@ -189,20 +189,63 @@ def resolve_workspace_for_twilio(to_number: str | None, workspace: str | None) -
 # Twilio sends 8 kHz mu-law mono frames (20 ms = 160 bytes) base64-encoded.
 # The voice session works in 16 kHz linear PCM16 (20 ms = 640 bytes).
 
+# Pure-Python G.711 mu-law tables so telephony works on Python 3.13+ without audioop.
+_MULAW_BIAS = 0x84
+_MULAW_CLIP = 32635
+
+
+def _ulaw_encode_sample(sample: int) -> int:
+    # Encodes one signed 16-bit linear PCM sample to an 8-bit mu-law byte.
+    sign = 0x80 if sample < 0 else 0
+    if sample < 0:
+        sample = -sample
+    if sample > _MULAW_CLIP:
+        sample = _MULAW_CLIP
+    sample += _MULAW_BIAS
+    exponent = 7
+    mask = 0x4000
+    while exponent > 0 and not (sample & mask):
+        exponent -= 1
+        mask >>= 1
+    mantissa = (sample >> (exponent + 3)) & 0x0F
+    return (~(sign | (exponent << 4) | mantissa)) & 0xFF
+
+
+def _ulaw_decode_sample(byte: int) -> int:
+    # Decodes one 8-bit mu-law byte back to a signed 16-bit linear PCM sample.
+    byte = (~byte) & 0xFF
+    sign = byte & 0x80
+    exponent = (byte >> 4) & 0x07
+    mantissa = byte & 0x0F
+    sample = ((mantissa << 3) + _MULAW_BIAS) << exponent
+    sample -= _MULAW_BIAS
+    return -sample if sign else sample
+
+
+def _encode_mulaw_bytes(pcm: bytes) -> bytes:
+    # Converts signed 16-bit little-endian PCM bytes to mu-law bytes.
+    count = len(pcm) // 2
+    samples = np.frombuffer(pcm[: count * 2], dtype="<i2")
+    out = bytes(_ulaw_encode_sample(int(s)) for s in samples)
+    return out
+
+
+def _decode_mulaw_bytes(mulaw: bytes) -> bytes:
+    # Converts mu-law bytes to signed 16-bit little-endian PCM bytes.
+    out = np.fromiter((_ulaw_decode_sample(b) for b in mulaw), dtype="<i2", count=len(mulaw))
+    return out.tobytes()
+
+
 def _decode_mulaw_to_pcm16k(payload_b64: str) -> bytes:
     # Decodes Twilio base64 mu-law 8 kHz audio into 16 kHz PCM16 bytes.
-    import audioop
-
     mulaw = base64.b64decode(payload_b64)
-    pcm_8k = audioop.ulaw2lin(mulaw, 2)
+    pcm_8k = _decode_mulaw_bytes(mulaw)
     return _resample_8k_to_16k(pcm_8k)
 
 
 def _encode_pcm16k_to_mulaw(pcm: bytes) -> str:
     # Encodes 8 kHz PCM16 bytes to base64 mu-law for Twilio.
-    import audioop
-
-    mulaw = audioop.lin2ulaw(pcm, 2)
+    mulaw = _encode_mulaw_bytes(pcm)
     return base64.b64encode(mulaw).decode("ascii")
 
 

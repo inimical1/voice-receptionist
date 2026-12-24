@@ -782,6 +782,8 @@ export default function AdminPage() {
                               <option value="gemini_live">Gemini Live</option>
                               <option value="deepgram_gemini">Deepgram + Gemini</option>
                               <option value="modular_sarvam">Sarvam modular</option>
+                              <option value="local_ai">Local AI</option>
+                              <option value="stage_cloud">Stage-wise cloud</option>
                               <option value="offline_mock">Offline mock</option>
                             </select>
                           </label>

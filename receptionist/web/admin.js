@@ -86,6 +86,121 @@
     if (tab === "history") return Promise.all([loadCalls(), loadLogs()]);
   }
 
+  function statusDot(status) {
+    // Maps topology/provider status names to dot class suffixes.
+    if (status === "ready") return "dot--ok";
+    if (status === "disabled") return "dot--disabled";
+    return "dot--not-ready";
+  }
+
+  function renderTopology(status) {
+    // Draws the PBX -> AI Engine -> Providers / Pipelines -> Local AI -> Models topology.
+    const topo = status.topology;
+    if (!topo) return;
+    const sys = status.system || {};
+    document.getElementById("sys-health").textContent = sys.healthy ? "All systems healthy" : "Degraded";
+    document.getElementById("sys-calls").textContent = `${sys.active_calls ?? 0} calls`;
+    document.getElementById("sys-providers").textContent = `${sys.providers_ready ?? 0}/${sys.providers_total ?? 0} providers ready`;
+    document.getElementById("sys-local").textContent = `${sys.local_models_loaded ?? 0}/${sys.local_models_total ?? 3} local models loaded`;
+    document.getElementById("topology-updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+
+    const setNode = (id, statusValue, meta, foot) => {
+      const node = document.getElementById(id);
+      if (!node) return;
+      node.classList.remove("is-ready", "is-not-ready", "is-disabled");
+      node.classList.add(statusValue === "ready" ? "is-ready" : statusValue === "disabled" ? "is-disabled" : "is-not-ready");
+      document.getElementById(id + "-meta").textContent = meta;
+      const footEl = document.getElementById(id + "-foot");
+      if (footEl) footEl.innerHTML = foot || "";
+    };
+
+    const pbx = topo.pbx;
+    setNode(
+      "node-pbx",
+      pbx.status,
+      pbx.ari_connected ? "● ARI Connected" : pbx.ok ? "● AudioSocket only" : "● Not connected",
+      `Calls <strong>${pbx.calls ?? 0}</strong>`
+    );
+    const engine = topo.engine;
+    setNode(
+      "node-engine",
+      engine.status,
+      engine.ok ? "● Healthy" : "● Unhealthy",
+      `Pipeline <em>${engine.pipeline || "—"}</em>`
+    );
+
+    const local = topo.local_ai;
+    setNode(
+      "node-local-ai",
+      local.connected ? "ready" : local.ok ? "ready" : "not_ready",
+      local.ok ? "● Connected" : "● Offline",
+      `${local.loaded}/${local.total} models loaded`
+    );
+
+    document.getElementById("pl-stt").textContent = local.models?.stt?.name || "whisper";
+    document.getElementById("pl-llm").textContent = local.models?.llm?.name || "ollama";
+    document.getElementById("pl-tts").textContent = local.models?.tts?.name || "piper";
+    document.getElementById("pc-stt").textContent = engine.stages?.stt || "—";
+    document.getElementById("pc-llm").textContent = engine.stages?.llm || "—";
+    document.getElementById("pc-tts").textContent = engine.stages?.tts || "—";
+
+    const providerGrid = document.getElementById("provider-grid");
+    providerGrid.innerHTML = "";
+    (topo.providers || []).forEach((prov) => {
+      const card = el("div", "", `provider-card is-${prov.status}${prov.default ? " is-default" : ""}`);
+      const head = el("div", "", "provider-card__head");
+      head.appendChild(el("i", "", `dot ${statusDot(prov.status)}`));
+      head.appendChild(el("strong", prov.name));
+      if (prov.default) head.appendChild(el("span", "default", "badge badge-default"));
+      card.appendChild(head);
+      card.appendChild(el("div", prov.model || prov.slug, "provider-card__model"));
+      const foot = el("div", "", "provider-card__foot");
+      foot.appendChild(el("span", prov.status === "ready" ? "Ready" : prov.status === "disabled" ? "DISABLED" : "NOT READY", "provider-card__status"));
+      const toggle = el("button", prov.enabled ? "Disable" : "Enable", "btn btn-ghost btn-xs");
+      toggle.type = "button";
+      toggle.onclick = async () => {
+        try {
+          await api(`/api/admin/providers/${encodeURIComponent(prov.id)}/toggle`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled: !prov.enabled }),
+          });
+          showToast(`${prov.name} ${prov.enabled ? "disabled" : "enabled"}`);
+          await loadDashboard();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+      foot.appendChild(toggle);
+      card.appendChild(foot);
+      providerGrid.appendChild(card);
+    });
+
+    const modelGrid = document.getElementById("model-grid");
+    modelGrid.innerHTML = "";
+    (topo.models || []).forEach((model) => {
+      const card = el("div", "", `model-card ${model.ok ? "is-ready" : "is-not-ready"}`);
+      card.appendChild(el("span", model.label, "model-card__label"));
+      card.appendChild(el("strong", model.name, "model-card__name"));
+      const meta = el("div", "", "model-card__meta");
+      meta.appendChild(el("span", `via ${model.source || "local"}`, "muted"));
+      meta.appendChild(el("span", model.ok ? "●" : "○", `model-card__dot ${model.ok ? "is-ok" : "is-bad"}`));
+      card.appendChild(meta);
+      modelGrid.appendChild(card);
+    });
+
+    const legend = document.getElementById("topo-legend");
+    legend.innerHTML = "";
+    (topo.legend || []).forEach((item) => {
+      const span = el("span", "", "legend-item");
+      const dotClass =
+        item.id === "ready" ? "dot--ok" : item.id === "disabled" ? "dot--disabled" : item.id === "not_ready" ? "dot--not-ready" : "dot--default";
+      span.appendChild(el("i", "", `dot ${dotClass}`));
+      span.appendChild(document.createTextNode(item.label));
+      legend.appendChild(span);
+    });
+  }
+
   async function loadDashboard() {
     // Fetches component health and dashboard counters.
     const status = await api("/api/admin/status");
@@ -94,16 +209,20 @@
     document.getElementById("stat-total-calls").textContent = status.counts.total_calls;
     document.getElementById("stat-latency").textContent = status.avg_response_ms ? `${status.avg_response_ms} ms` : "--";
 
+    renderTopology(status);
+
     const list = document.getElementById("health-list");
     list.innerHTML = "";
     const checks = [
       ["PostgreSQL", status.postgres.ok, status.postgres.ok ? "Connected" : status.postgres.error || "Down"],
       ["call_history table", status.postgres.call_history_table, status.postgres.call_history_table ? "Ready" : "Apply db/supabase_schema.sql"],
       ["LiveKit WebRTC", status.livekit.ok, status.livekit.ok ? "Reachable" : "Offline"],
+      ["Asterisk ARI", Boolean(status.ari && status.ari.ok), status.ari && status.ari.ok ? `Connected · ${status.ari.active_calls} calls` : "Not configured"],
+      ["Asterisk AudioSocket", Boolean(status.audiosocket && status.audiosocket.ok), status.audiosocket && status.audiosocket.ok ? `Listening :${status.audiosocket_port}` : "Offline (AUDIOSOCKET_ENABLED=1)"],
+      ["Local AI server", Boolean(status.local_ai && status.local_ai.ok), `${status.local_ai?.loaded ?? 0}/${status.local_ai?.total ?? 3} models loaded`],
       ["Gemini Live Key", status.gemini_key_configured, status.gemini_key_configured ? "SET (Free)" : "Missing"],
       ["Deepgram Key", status.deepgram_key_configured, status.deepgram_key_configured ? "SET ($200)" : "Missing"],
       ["Sarvam API Key", status.sarvam_key_configured, status.sarvam_key_configured ? "SET" : "Missing"],
-      ["Asterisk AudioSocket", status.audiosocket_enabled, status.audiosocket_enabled ? `Port ${status.audiosocket_port}` : "Off (AUDIOSOCKET_ENABLED=1)"],
     ];
     checks.forEach(([label, ok, text]) => {
       const item = el("div", "", "health-item");
@@ -152,6 +271,21 @@
     document.getElementById("set-bc-ms").value = currentSettings.backchannel_max_ms;
     document.getElementById("set-transfer").value = currentSettings.transfer_extension || "200";
     document.getElementById("set-duck").checked = Boolean(currentSettings.duck_enabled);
+    const stageFields = {
+      "stage-stt": currentSettings.stage_stt,
+      "stage-llm": currentSettings.stage_llm,
+      "stage-tts": currentSettings.stage_tts,
+      "local-stt-url": currentSettings.local_stt_url,
+      "local-stt-model": currentSettings.local_stt_model,
+      "local-llm-url": currentSettings.local_llm_url,
+      "local-llm-model": currentSettings.local_llm_model,
+      "local-tts-url": currentSettings.local_tts_url,
+      "local-tts-model": currentSettings.local_tts_model,
+    };
+    Object.entries(stageFields).forEach(([id, value]) => {
+      const node = document.getElementById(id);
+      if (node && value !== undefined && value !== null) node.value = value;
+    });
   }
 
   async function loadYaml() {
@@ -477,6 +611,27 @@
     currentConfig = null;
     await loadDashboard();
     showToast(`Switched active business to '${active_context}'!`);
+  });
+
+  document.getElementById("stage-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await api("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        stage_stt: document.getElementById("stage-stt").value,
+        stage_llm: document.getElementById("stage-llm").value,
+        stage_tts: document.getElementById("stage-tts").value,
+        local_stt_url: document.getElementById("local-stt-url").value.trim(),
+        local_stt_model: document.getElementById("local-stt-model").value.trim(),
+        local_llm_url: document.getElementById("local-llm-url").value.trim(),
+        local_llm_model: document.getElementById("local-llm-model").value.trim(),
+        local_tts_url: document.getElementById("local-tts-url").value.trim(),
+        local_tts_model: document.getElementById("local-tts-model").value.trim(),
+      }),
+    });
+    showToast("Pipeline composer settings saved (backup created).");
+    loadDashboard();
   });
 
   document.getElementById("log-level").addEventListener("change", loadLogs);

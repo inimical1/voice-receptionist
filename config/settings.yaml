@@ -18,4 +18,16 @@ duck_enabled: true
 duck_ms: 120
 audiosocket_host: 0.0.0.0
 audiosocket_port: 9092
-transfer_extension: "200"
+transfer_extension: '200'
+disabled_providers:
+- elevenlabs
+- grok
+stage_stt: sarvam
+stage_llm: sarvam
+stage_tts: sarvam
+local_stt_url: http://127.0.0.1:8081/inference
+local_stt_model: base.en
+local_llm_url: http://127.0.0.1:11434/v1
+local_llm_model: qwen2.5:0.5b-instruct
+local_tts_url: http://127.0.0.1:5002
+local_tts_model: en_US-amy-medium

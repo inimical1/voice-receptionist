@@ -1,0 +1,39 @@
+{
+  "assumptions": {
+    "stt_seconds": 30.0,
+    "tts_characters": 450,
+    "llm_prompt_tokens": 3500,
+    "llm_completion_tokens": 180,
+    "usd_to_inr": 85.0
+  },
+  "pipelines": {
+    "commercial_cloud_ref": {
+      "stt_inr": 0.255,
+      "tts_inr": 8.415,
+      "llm_inr": 0.8968,
+      "total_inr": 9.5667,
+      "savings_vs_commercial_pct": 0.0
+    },
+    "modular_sarvam": {
+      "stt_inr": 0.245,
+      "tts_inr": 1.35,
+      "llm_inr": 0.0395,
+      "total_inr": 1.6345,
+      "savings_vs_commercial_pct": 82.9
+    },
+    "local_ai": {
+      "stt_inr": 0.0,
+      "tts_inr": 0.0,
+      "llm_inr": 0.0,
+      "total_inr": 0.0,
+      "savings_vs_commercial_pct": 100.0
+    },
+    "gemini_live_free_tier": {
+      "stt_inr": 0.0,
+      "tts_inr": 0.0,
+      "llm_inr": 0.0,
+      "total_inr": 0.0,
+      "savings_vs_commercial_pct": 100.0
+    }
+  }
+}

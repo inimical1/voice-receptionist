@@ -1,0 +1,2 @@
+scenario_id,run,correct,booking_ok,invented_ok,handoff_ok,tools,replies
+05_taken_slot_offtopic,1,True,True,True,True,"['check_availability', 'handoff']","[""Sorry, we don't have a 5 pm slot tomorrow. The available times are 6:30 pm or earlier. Would 6:30 pm work for you?"", 'Let me connect you with a member of the salon team who can help with that.', 'No problem! Would you like to book the Hair colour for tomorrow at 6:30 pm instead?']"

@@ -31,6 +31,12 @@ ALTER TABLE appointments
         tstzrange(start_ts, end_ts, '[)') WITH &&
     ) WHERE (status = 'booked');
 
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS appointments_idempotency_key_uidx
+    ON appointments (business_id, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
+
 -- 2. Call history & transcripts table.
 CREATE TABLE IF NOT EXISTS call_history (
     call_id TEXT PRIMARY KEY,
@@ -48,6 +54,13 @@ CREATE TABLE IF NOT EXISTS call_history (
     transcript JSONB NOT NULL DEFAULT '[]'::jsonb,
     handoff_summary TEXT
 );
+
+ALTER TABLE call_history ADD COLUMN IF NOT EXISTS usage JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE call_history ADD COLUMN IF NOT EXISTS usage_cost_inr DOUBLE PRECISION DEFAULT 0.0;
+ALTER TABLE call_history ADD COLUMN IF NOT EXISTS turn_traces JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE call_history ADD COLUMN IF NOT EXISTS events JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE call_history ADD COLUMN IF NOT EXISTS handoff_payload JSONB;
+ALTER TABLE call_history ADD COLUMN IF NOT EXISTS recording_path TEXT;
 
 CREATE INDEX IF NOT EXISTS call_history_started_at_idx
     ON call_history (started_at DESC);
@@ -131,3 +144,20 @@ CREATE TABLE IF NOT EXISTS agents (
     pipeline TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- 9. External Calendar & CRM integration sync audit log.
+CREATE TABLE IF NOT EXISTS integration_sync_log (
+    id BIGSERIAL PRIMARY KEY,
+    appointment_id BIGINT,
+    business_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    action TEXT NOT NULL,
+    ok BOOLEAN NOT NULL DEFAULT FALSE,
+    external_id TEXT,
+    error TEXT,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS integration_sync_log_created_idx
+    ON integration_sync_log (created_at DESC);

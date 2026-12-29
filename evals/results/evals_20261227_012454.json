@@ -1,0 +1,204 @@
+{
+  "model": "sarvam-105b-conversations",
+  "results": [
+    {
+      "scenario_id": "01_simple_booking_en",
+      "correct": true,
+      "booking_ok": true,
+      "no_extra_ok": true,
+      "invented_ok": true,
+      "handoff_ok": true,
+      "price_mentioned_ok": true,
+      "script_ok": true,
+      "expected_bookings": [
+        {
+          "service": "Haircut",
+          "date": "2026-12-28",
+          "time": "17:00"
+        }
+      ],
+      "actual_bookings": [
+        {
+          "service": "Haircut",
+          "date": "2026-12-28",
+          "time": "17:00",
+          "name": "Asha"
+        }
+      ],
+      "invented_times": [],
+      "invented_prices": [],
+      "said_times": [
+        "17:00"
+      ],
+      "said_prices": [],
+      "tools": [
+        "check_availability",
+        "book"
+      ],
+      "replies": [
+        "Great! We have a 5:00 PM slot available for a Haircut tomorrow, 28 Dec. May I have your full name and phone number to confirm the booking?",
+        "Just to confirm, I'm booking a Haircut for tomorrow, 28 Dec at 5:00 PM for Asha, phone 9876543210. Shall I go ahead?",
+        "Done! Your Haircut is booked for tomorrow, 28 Dec at 5:00 PM. Your appointment ID is 94. See you then!"
+      ],
+      "run": 1
+    },
+    {
+      "scenario_id": "02_tamil_booking",
+      "correct": false,
+      "booking_ok": false,
+      "no_extra_ok": false,
+      "invented_ok": true,
+      "handoff_ok": true,
+      "price_mentioned_ok": true,
+      "script_ok": true,
+      "expected_bookings": [
+        {
+          "service": "Facial",
+          "date": "2027-01-02",
+          "time": "15:00"
+        }
+      ],
+      "actual_bookings": [],
+      "invented_times": [],
+      "invented_prices": [],
+      "said_times": [],
+      "said_prices": [
+        1200
+      ],
+      "tools": [
+        "check_availability"
+      ],
+      "replies": [
+        "\u0bb5\u0ba3\u0b95\u0bcd\u0b95\u0bae\u0bcd! Facial-\u0b95\u0bcd\u0b95\u0bc1 \u20b91200 \u0b86\u0b95\u0bc1\u0bae\u0bcd. \u0bb5\u0bc7\u0bb1\u0bc1 \u0b8f\u0ba4\u0bc7\u0ba9\u0bc1\u0bae\u0bcd \u0b89\u0ba4\u0bb5\u0bbf \u0bb5\u0bc7\u0ba3\u0bcd\u0b9f\u0bc1\u0bae\u0bbe?",
+        "\u0b9a\u0ba9\u0bbf\u0b95\u0bcd\u0b95\u0bbf\u0bb4\u0bae\u0bc8 \u0bae\u0ba4\u0bbf\u0baf\u0bae\u0bcd 3 \u0bae\u0ba3\u0bbf\u0b95\u0bcd\u0b95\u0bc1 Facial \u0b95\u0bbf\u0b9f\u0bc8\u0b95\u0bcd\u0b95\u0bb5\u0bbf\u0bb2\u0bcd\u0bb2\u0bc8. \u0bb5\u0bc7\u0bb1\u0bc1 \u0ba8\u0bc7\u0bb0\u0bae\u0bcd \u0baa\u0bbe\u0bb0\u0bcd\u0b95\u0bcd\u0b95\u0bb2\u0bbe\u0bae\u0bbe?",
+        "\u0ba8\u0bc0\u0b99\u0bcd\u0b95\u0bb3\u0bcd \u0b9a\u0ba9\u0bbf\u0b95\u0bcd\u0b95\u0bbf\u0bb4\u0bae\u0bc8 3 \u0bae\u0ba3\u0bbf\u0b95\u0bcd\u0b95\u0bc1 \u0baa\u0bc1\u0b95\u0bcd \u0b9a\u0bc6\u0baf\u0bcd\u0baf\u0b9a\u0bcd \u0b9a\u0bca\u0bb2\u0bcd\u0b95\u0bbf\u0bb1\u0bc0\u0bb0\u0bcd\u0b95\u0bb3\u0bcd, \u0b86\u0ba9\u0bbe\u0bb2\u0bcd \u0b85\u0ba8\u0bcd\u0ba4 \u0ba8\u0bc7\u0bb0\u0ba4\u0bcd\u0ba4\u0bbf\u0bb2\u0bcd slot \u0b87\u0bb2\u0bcd\u0bb2\u0bc8. \u0bb5\u0bc7\u0bb1\u0bc1 \u0ba8\u0bc7\u0bb0\u0bae\u0bcd \u0baa\u0bbe\u0bb0\u0bcd\u0b95\u0bcd\u0b95\u0bb2\u0bbe\u0bae\u0bbe?"
+      ],
+      "run": 1
+    },
+    {
+      "scenario_id": "03_hinglish_change_mind",
+      "correct": true,
+      "booking_ok": true,
+      "no_extra_ok": true,
+      "invented_ok": true,
+      "handoff_ok": true,
+      "price_mentioned_ok": true,
+      "script_ok": true,
+      "expected_bookings": [
+        {
+          "service": "Beard trim",
+          "date": "2026-12-28",
+          "time": "18:00"
+        }
+      ],
+      "actual_bookings": [
+        {
+          "service": "Beard trim",
+          "date": "2026-12-28",
+          "time": "18:00",
+          "name": "Rahul"
+        }
+      ],
+      "invented_times": [],
+      "invented_prices": [],
+      "said_times": [
+        "17:00",
+        "18:00"
+      ],
+      "said_prices": [],
+      "tools": [
+        "check_availability",
+        "check_availability",
+        "book"
+      ],
+      "replies": [
+        "Kal 5:00 PM ka slot available hai. Booking ke liye apna full name aur phone number bata dijiye.",
+        "Kal 6:00 PM par beard trim available hai. Booking ke liye apna full name aur phone number bata dijiye.",
+        "Rahul ji, confirm kar deta hoon \u2014 kal 28 December, 6:00 PM, beard trim. Naam Rahul, phone 9876543212. Sab sahi hai?",
+        "Rahul ji, aapka beard trim kal 28 December, 6:00 PM ke liye book ho gaya hai. Appointment ID 95 hai. Koi aur help chahiye?"
+      ],
+      "run": 1
+    },
+    {
+      "scenario_id": "04_time_change",
+      "correct": true,
+      "booking_ok": true,
+      "no_extra_ok": true,
+      "invented_ok": true,
+      "handoff_ok": true,
+      "price_mentioned_ok": true,
+      "script_ok": true,
+      "expected_bookings": [
+        {
+          "service": "Manicure",
+          "date": "2026-12-28",
+          "time": "18:00"
+        }
+      ],
+      "actual_bookings": [
+        {
+          "service": "Manicure",
+          "date": "2026-12-28",
+          "time": "18:00",
+          "name": "Priya"
+        }
+      ],
+      "invented_times": [],
+      "invented_prices": [],
+      "said_times": [
+        "16:00",
+        "18:00"
+      ],
+      "said_prices": [],
+      "tools": [
+        "check_availability",
+        "book"
+      ],
+      "replies": [
+        "Yes, we have a 4:00 PM slot for a Manicure tomorrow. Could you share your full name?",
+        "Got it, Priya. So that's a Manicure for tomorrow, 28th December at 6:00 PM, with phone number 9876543213. Shall I go ahead and book it?",
+        "Your Manicure is booked for tomorrow, 28th December at 6:00 PM. Your appointment ID is 96. See you then!"
+      ],
+      "run": 1
+    },
+    {
+      "scenario_id": "05_taken_slot_offtopic",
+      "correct": false,
+      "booking_ok": false,
+      "no_extra_ok": false,
+      "invented_ok": false,
+      "handoff_ok": true,
+      "price_mentioned_ok": true,
+      "script_ok": true,
+      "expected_bookings": [],
+      "actual_bookings": [
+        {
+          "service": "Hair colour",
+          "date": "2026-12-28",
+          "time": "17:00",
+          "name": "Pre"
+        }
+      ],
+      "invented_times": [
+        "17:00"
+      ],
+      "invented_prices": [],
+      "said_times": [
+        "17:00",
+        "18:30"
+      ],
+      "said_prices": [],
+      "tools": [
+        "check_availability",
+        "handoff",
+        "transfer_call"
+      ],
+      "replies": [
+        "Sorry, 5 PM isn't available tomorrow. The last slot is 6:30 PM. Would that work for you?",
+        "Let me connect you with a member of the salon team who can help with that. Please hold on.",
+        "No problem! So, would you like to book the Hair colour for tomorrow at 6:30 PM instead?"
+      ],
+      "run": 1
+    }
+  ]
+}

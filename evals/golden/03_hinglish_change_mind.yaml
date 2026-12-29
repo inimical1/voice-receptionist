@@ -1,0 +1,13 @@
+id: 03_hinglish_change_mind
+title: Hinglish caller changes service and time mid-call
+language: hi-en
+simulated_now: "2026-12-27T10:00:00+05:30"
+caller_turns:
+  - "Bhaiya, kal shaam 5 baje haircut book karna hai."
+  - "Nahi nahi, wait — actually beard trim karwana hai, aur time bhi 6 baje kar do."
+  - "Haan, wahi 6 baje beard trim, confirm kar do. Mera naam Rahul, phone 9876543212. Book kar do."
+  - "Haan confirm hai, book kar do."
+expected:
+  bookings:
+    - {service: Beard trim, date: "2026-12-28", time: "18:00"}
+  handoff: false

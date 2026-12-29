@@ -10,6 +10,8 @@ from typing import Any
 
 import httpx
 
+from receptionist.http_retry import async_request_with_retry
+
 
 def generate_synthetic_pcm_chunks(duration_ms: int = 400, chunk_ms: int = 20) -> list[bytes]:
     # Synthesizes audible 16kHz 16-bit PCM chunks as an offline test fallback.
@@ -119,7 +121,7 @@ class SarvamTTS(BaseTTS):
         }
 
         client = self._get_client()
-        resp = await client.post(self.endpoint, headers=headers, json=payload)
+        resp = await async_request_with_retry(client, "POST", self.endpoint, headers=headers, json=payload)
         if resp.status_code >= 400:
             raise RuntimeError(f"Sarvam TTS failed with {resp.status_code}: {resp.text}")
         data = resp.json()

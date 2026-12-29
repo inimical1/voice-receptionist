@@ -1,15 +1,19 @@
-"""Lightweight in-process per-client rate limiting for public and call-start routes."""
+"""Sliding-window per-client rate limiting with optional Redis distributed backend."""
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
+import uuid
 from collections import deque
 from typing import Any
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+
+logger = logging.getLogger("receptionist.ratelimit")
 
 
 def _env_int(name: str, default: int) -> int:
@@ -23,6 +27,8 @@ def _env_int(name: str, default: int) -> int:
 
 class RateLimiter:
     """Fixed-window (sliding log) per-key limiter kept in memory."""
+
+    backend: str = "memory"
 
     def __init__(self) -> None:
         self._hits: dict[str, deque[float]] = {}
@@ -45,6 +51,61 @@ class RateLimiter:
         # Clears all recorded hits (used by tests).
         with self._lock:
             self._hits.clear()
+
+
+class RedisRateLimiter(RateLimiter):
+    """Distributed sliding-window rate limiter backed by Redis sorted sets with safe memory fallback."""
+
+    backend: str = "redis"
+
+    def __init__(self, redis_url: str | None = None, redis_client: Any = None, key_prefix: str = "les:rl:") -> None:
+        super().__init__()
+        self.redis_url = (redis_url or os.environ.get("REDIS_URL", "")).strip()
+        self.key_prefix = key_prefix
+        self._redis = redis_client
+        if self._redis is None and self.redis_url:
+            try:
+                import redis  # type: ignore[import-not-found]
+                self._redis = redis.Redis.from_url(self.redis_url, decode_responses=True, socket_timeout=1.0)
+            except Exception as exc:
+                logger.warning("Redis rate limiter unavailable (%s); falling back to in-memory limiter.", exc)
+                self._redis = None
+                self.backend = "memory"
+
+    def allow(self, key: str, limit: int, window_s: float = 60.0, now: float | None = None) -> bool:
+        # Uses an atomic Redis pipeline (ZREMRANGEBYSCORE + ZCARD + ZADD + EXPIRE) across workers.
+        if self._redis is None:
+            return super().allow(key, limit=limit, window_s=window_s, now=now)
+        ts = time.time() if now is None else float(now)
+        cutoff = ts - window_s
+        rkey = f"{self.key_prefix}{key}"
+        member = f"{ts:.6f}:{uuid.uuid4().hex[:8]}"
+        try:
+            pipe = self._redis.pipeline()
+            pipe.zremrangebyscore(rkey, "-inf", cutoff)
+            pipe.zcard(rkey)
+            pipe.zadd(rkey, {member: ts})
+            pipe.expire(rkey, max(1, int(window_s) + 1))
+            results = pipe.execute()
+            count_before = int(results[1])
+            if count_before >= limit:
+                try:
+                    self._redis.zrem(rkey, member)
+                except Exception:
+                    pass
+                return False
+            return True
+        except Exception as exc:
+            logger.warning("Redis rate limiter error (%s); falling back to in-memory check.", exc)
+            return super().allow(key, limit=limit, window_s=window_s, now=now)
+
+
+def create_rate_limiter() -> RateLimiter:
+    # Returns a Redis-backed limiter when REDIS_URL is configured, otherwise in-memory.
+    url = os.environ.get("REDIS_URL", "").strip()
+    if url:
+        return RedisRateLimiter(redis_url=url)
+    return RateLimiter()
 
 
 def client_ip(request: Request) -> str:
@@ -95,5 +156,5 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-_default_limiter = RateLimiter()
+_default_limiter = create_rate_limiter()
 limiter = _default_limiter

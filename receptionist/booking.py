@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
 import psycopg
-from psycopg.errors import DeadlockDetected, ExclusionViolation, SerializationFailure
+from psycopg.errors import DeadlockDetected, ExclusionViolation, SerializationFailure, UniqueViolation
 
 from receptionist.config import BusinessConfig, Service
 from receptionist.db import get_connection
@@ -17,6 +17,7 @@ class BookingResult:
     ok: bool
     appointment_id: int | None = None
     error: str | None = None
+    idempotent_replay: bool = False
 
 
 @dataclass
@@ -167,6 +168,7 @@ def book(
     now: datetime.datetime,
     business_id: str | None = None,
     conn: psycopg.Connection | None = None,
+    idempotency_key: str | None = None,
 ) -> BookingResult:
     # Validates booking constraints in code and records appointment safely in the database.
     if not name or not name.strip() or not phone or not phone.strip():
@@ -204,11 +206,25 @@ def book(
     b_id = resolve_business_id(config, business_id)
     start_utc = start_biz.astimezone(datetime.timezone.utc)
     end_utc = end_biz.astimezone(datetime.timezone.utc)
+    clean_key = (idempotency_key or "").strip() or None
 
     def execute_booking(c: psycopg.Connection) -> BookingResult:
-        # Executes conflicting slot checks and the insert statement inside a transaction.
+        # Executes idempotency lookup, conflicting slot checks, and atomic insert inside a transaction.
         with c.cursor() as cur:
             try:
+                if clean_key:
+                    cur.execute(
+                        """
+                        SELECT id FROM appointments
+                        WHERE business_id = %s AND idempotency_key = %s
+                        LIMIT 1
+                        """,
+                        (b_id, clean_key),
+                    )
+                    existing = cur.fetchone()
+                    if existing:
+                        return BookingResult(ok=True, appointment_id=existing[0], idempotent_replay=True)
+
                 cur.execute(
                     """
                     SELECT 1 FROM appointments
@@ -223,17 +239,55 @@ def book(
                 if cur.fetchone():
                     return BookingResult(ok=False, error="slot_taken")
 
-                cur.execute(
-                    """
-                    INSERT INTO appointments (business_id, service, start_ts, end_ts, customer_name, customer_phone, status)
-                    VALUES (%s, %s, %s, %s, %s, %s, 'booked')
-                    RETURNING id
-                    """,
-                    (b_id, svc.name, start_utc, end_utc, name.strip(), phone.strip()),
-                )
+                if clean_key:
+                    cur.execute(
+                        """
+                        INSERT INTO appointments (
+                            business_id, service, start_ts, end_ts,
+                            customer_name, customer_phone, status, idempotency_key
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, 'booked', %s)
+                        RETURNING id
+                        """,
+                        (b_id, svc.name, start_utc, end_utc, name.strip(), phone.strip(), clean_key),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        INSERT INTO appointments (business_id, service, start_ts, end_ts, customer_name, customer_phone, status)
+                        VALUES (%s, %s, %s, %s, %s, %s, 'booked')
+                        RETURNING id
+                        """,
+                        (b_id, svc.name, start_utc, end_utc, name.strip(), phone.strip()),
+                    )
                 appt_id = cur.fetchone()[0]
                 c.commit()
+                try:
+                    from receptionist.integrations import sync_booking_event
+                    sync_booking_event(
+                        "appointment.booked",
+                        appointment_id=appt_id,
+                        business_id=b_id,
+                        service=svc.name,
+                        start_dt=start_biz,
+                        end_dt=end_biz,
+                        customer_name=name.strip(),
+                        customer_phone=phone.strip(),
+                    )
+                except Exception:
+                    pass
                 return BookingResult(ok=True, appointment_id=appt_id)
+            except UniqueViolation:
+                c.rollback()
+                if clean_key:
+                    cur.execute(
+                        "SELECT id FROM appointments WHERE business_id = %s AND idempotency_key = %s LIMIT 1",
+                        (b_id, clean_key),
+                    )
+                    existing = cur.fetchone()
+                    if existing:
+                        return BookingResult(ok=True, appointment_id=existing[0], idempotent_replay=True)
+                return BookingResult(ok=False, error="slot_taken")
             except (ExclusionViolation, DeadlockDetected, SerializationFailure):
                 c.rollback()
                 return BookingResult(ok=False, error="slot_taken")

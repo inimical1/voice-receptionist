@@ -603,11 +603,55 @@ async def export_calls(
 
 @router.get("/api/admin/calls/{call_id}", dependencies=[Depends(require_admin)])
 async def get_single_call(call_id: str) -> dict[str, Any]:
-    # Returns full details for one call record.
+    # Returns full details for one call record including turn traces, event markers, and handoff payload.
     call = telemetry.get_call(call_id)
     if not call:
         raise HTTPException(status_code=404, detail="Call not found.")
     return call
+
+
+@router.get("/api/admin/calls/{call_id}/audio", dependencies=[Depends(require_admin)])
+async def get_call_audio(call_id: str) -> Response:
+    # Streams the recorded 16 kHz mono WAV audio for post-call replay.
+    call = telemetry.get_call(call_id)
+    if not call or not call.get("recording_path"):
+        raise HTTPException(status_code=404, detail="Call recording not available.")
+    from receptionist.telemetry import RECORDINGS_DIR
+    rel = Path(str(call["recording_path"])).name
+    audio_path = (RECORDINGS_DIR / rel).resolve()
+    if not audio_path.is_file() or RECORDINGS_DIR.resolve() not in audio_path.parents:
+        raise HTTPException(status_code=404, detail="Recording file not found on disk.")
+    return Response(content=audio_path.read_bytes(), media_type="audio/wav")
+
+
+@router.get("/api/admin/escalations", dependencies=[Depends(require_admin)])
+async def get_escalations(limit: int = 50) -> dict[str, Any]:
+    # Returns recent human-handoff / fallback escalations with structured JSON payloads for agents.
+    calls = telemetry.list_calls(limit=max(limit, 100))
+    escalations = [
+        {
+            "call_id": c["call_id"],
+            "business_id": c.get("business_id"),
+            "started_at": c.get("started_at"),
+            "transport": c.get("transport"),
+            "handoff_summary": c.get("handoff_summary"),
+            "handoff_payload": c.get("handoff_payload"),
+            "events": c.get("events") or [],
+        }
+        for c in calls
+        if c.get("handoff_summary") or c.get("handoff_payload")
+    ][:limit]
+    return {"escalations": escalations}
+
+
+@router.get("/api/admin/integrations", dependencies=[Depends(require_admin)])
+async def get_integrations(limit: int = 50) -> dict[str, Any]:
+    # Reports configured external Calendar & CRM integrations and recent sync logs.
+    from receptionist.integrations import integration_status, list_sync_logs
+    return {
+        "integrations": integration_status(),
+        "sync_log": list_sync_logs(limit=max(1, min(limit, 200))),
+    }
 
 
 @router.get("/api/admin/logs", dependencies=[Depends(require_admin)])
@@ -830,6 +874,8 @@ async def activate_agent_route(agent_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Agent not found.")
     # Store the agent name so prompt building and the topology label stay human readable.
     saved, backup = save_settings({"active_agent": agent["name"]})
+    from receptionist.prompts import clear_agent_overlay_cache
+    clear_agent_overlay_cache()
     return {"ok": True, "active_agent": saved.get("active_agent"), "agent": agent, "backup": backup}
 
 

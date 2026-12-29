@@ -242,7 +242,7 @@ def resolve_stage(stage: str, settings: dict[str, Any]) -> str:
 
 def build_stt(provider: str | None, settings: dict[str, Any] | None = None) -> BaseSTT | None:
     # Constructs a cloud STT adapter for the requested stage provider (None when unconfigured or disabled).
-    from receptionist.deepgram_service import DeepgramSTT
+    from receptionist.deepgram_service import DeepgramStreamingSTT
     from receptionist.local_ai import LocalSTT
 
     name = (provider or "").strip().lower()
@@ -251,7 +251,7 @@ def build_stt(provider: str | None, settings: dict[str, Any] | None = None) -> B
     if name == "sarvam" and provider_configured("sarvam"):
         return SarvamSTT(api_key=provider_env("sarvam")["api_key"])
     if name == "deepgram" and provider_configured("deepgram"):
-        return DeepgramSTT()
+        return DeepgramStreamingSTT()
     if name == "openai" and provider_configured("openai"):
         return OpenAISTT(api_key=provider_env("openai")["api_key"])
     if name == "azure" and provider_configured("azure"):

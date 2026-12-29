@@ -40,9 +40,16 @@ def compute_call_metrics(limit: int = 500) -> dict[str, Any]:
         for t in c.get("tools_used") or []:
             name = str(t.get("name") or "unknown")
             tools[name] = tools.get(name, 0) + 1
+    handoff_calls = sum(1 for c in calls if c.get("handoff_summary") or c.get("handoff_payload"))
+    total_calls = len(calls)
+    resolved_without_handoff_pct = (
+        round(((total_calls - handoff_calls) / total_calls) * 100.0, 1) if total_calls else 100.0
+    )
     return {
-        "total_calls": len(calls),
+        "total_calls": total_calls,
         "active_calls": len(telemetry.list_active_calls()),
+        "handoff_calls": handoff_calls,
+        "resolved_without_handoff_pct": resolved_without_handoff_pct,
         "by_status": by_status,
         "by_transport": by_transport,
         "by_business": by_business,
@@ -60,6 +67,53 @@ def compute_call_metrics(limit: int = 500) -> dict[str, Any]:
             "total": round(sum(durations), 1) if durations else 0.0,
         },
         "backlog": _count_pending(),
+        "cost": _aggregate_cost(calls),
+        "cost_comparison": _cost_comparison_summary(),
+    }
+
+
+def _cost_comparison_summary() -> dict[str, Any]:
+    from receptionist.costs import compare_pipeline_costs
+    return compare_pipeline_costs()
+
+
+def _aggregate_cost(calls: list[dict[str, Any]]) -> dict[str, Any]:
+    # Sums usage counters and estimated INR cost across calls that recorded usage.
+    from receptionist.costs import estimate_usage_cost, normalize_usage
+
+    totals = {
+        "stt_seconds": 0.0,
+        "tts_characters": 0,
+        "tts_audio_seconds": 0.0,
+        "llm_prompt_tokens": 0,
+        "llm_completion_tokens": 0,
+    }
+    total_inr = 0.0
+    calls_with_usage = 0
+    for c in calls:
+        raw = c.get("usage")
+        if not isinstance(raw, dict) or not any(raw.get(k) for k in totals):
+            continue
+        calls_with_usage += 1
+        u = normalize_usage(raw)
+        for k in totals:
+            totals[k] += u[k]
+        cost = c.get("usage_cost_inr")
+        if isinstance(cost, dict):
+            total_inr += float(cost.get("total_inr") or 0.0)
+        elif isinstance(cost, (int, float)):
+            total_inr += float(cost)
+        else:
+            total_inr += estimate_usage_cost(raw)["total_inr"]
+    return {
+        "calls_with_usage": calls_with_usage,
+        "stt_seconds": round(totals["stt_seconds"], 2),
+        "tts_characters": int(totals["tts_characters"]),
+        "tts_audio_seconds": round(totals["tts_audio_seconds"], 2),
+        "llm_prompt_tokens": int(totals["llm_prompt_tokens"]),
+        "llm_completion_tokens": int(totals["llm_completion_tokens"]),
+        "total_inr": round(total_inr, 4),
+        "avg_per_call_inr": round(total_inr / calls_with_usage, 4) if calls_with_usage else 0.0,
     }
 
 
@@ -110,6 +164,12 @@ def render_prometheus_text(snapshot: dict[str, Any] | None = None) -> str:
         "# HELP les_appointments_booked Booked appointments.",
         "# TYPE les_appointments_booked gauge",
         f"les_appointments_booked {calls['backlog']['booked_appointments']}",
+        "# HELP les_cost_total_inr Estimated total API cost in INR across recorded calls.",
+        "# TYPE les_cost_total_inr gauge",
+        f"les_cost_total_inr {calls['cost']['total_inr']}",
+        "# HELP les_cost_avg_per_call_inr Estimated average API cost per call in INR.",
+        "# TYPE les_cost_avg_per_call_inr gauge",
+        f"les_cost_avg_per_call_inr {calls['cost']['avg_per_call_inr']}",
     ]
     for transport, count in sorted(calls["by_transport"].items()):
         safe = transport.replace('"', "").replace("\n", "")

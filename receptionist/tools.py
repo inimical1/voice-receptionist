@@ -1,16 +1,85 @@
-"""Tool definitions and executor for LLM tool calling."""
+"""Tool definitions and executor for LLM tool calling with strict Pydantic validation & idempotency."""
 import datetime
+import hashlib
 import json
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import psycopg
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from receptionist.booking import book as do_book
 from receptionist.booking import cancel as do_cancel
 from receptionist.booking import check_availability as do_check_availability
 from receptionist.booking import resolve_business_id
 from receptionist.config import BusinessConfig
+
+
+class CheckAvailabilityArgs(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    service: str = Field(..., min_length=1)
+    date: str = Field(..., min_length=8)
+
+
+class BookArgs(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    service: str = Field(..., min_length=1)
+    start: str = Field(..., min_length=10)
+    name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=3)
+    customer_confirmed: bool
+    idempotency_key: str | None = None
+
+    @field_validator("service", "start", "name", "phone")
+    @classmethod
+    def _non_blank(cls, v: str) -> str:
+        s = v.strip()
+        if not s:
+            raise ValueError("must not be blank")
+        return s
+
+
+class CancelArgs(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    appointment_id: int
+
+    @field_validator("appointment_id", mode="before")
+    @classmethod
+    def _reject_bool(cls, v: Any) -> Any:
+        if isinstance(v, bool) or not isinstance(v, int):
+            raise ValueError("appointment_id must be an integer")
+        return v
+
+
+class TakeMessageArgs(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=3)
+    message: str = Field(..., min_length=1)
+
+    @field_validator("name", "phone", "message")
+    @classmethod
+    def _non_blank(cls, v: str) -> str:
+        s = v.strip()
+        if not s:
+            raise ValueError("must not be blank")
+        return s
+
+
+def build_booking_idempotency_key(
+    business_id: str,
+    service: str,
+    start_iso: str,
+    phone: str,
+    call_id: str | None = None,
+    explicit_key: str | None = None,
+) -> str:
+    # Derives a deterministic idempotency key so repeated confirmations or retries never double-book.
+    if explicit_key and explicit_key.strip():
+        return explicit_key.strip()[:120]
+    scope = (call_id or "").strip() or "global"
+    raw = f"{business_id}|{scope}|{service.strip().lower()}|{start_iso}|{phone.strip()}"
+    return "bk_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
 
 def get_tool_definitions() -> list[dict[str, Any]]:
@@ -55,6 +124,10 @@ def get_tool_definitions() -> list[dict[str, Any]]:
                         "customer_confirmed": {
                             "type": "boolean",
                             "description": "Must be true only after customer explicitly confirmed all booking details",
+                        },
+                        "idempotency_key": {
+                            "type": "string",
+                            "description": "Optional unique key to make retried booking requests idempotent",
                         },
                     },
                     "required": ["service", "start", "name", "phone", "customer_confirmed"],
@@ -188,6 +261,13 @@ def _resolve_channel_id(call_context: dict[str, Any] | None) -> str:
     return ""
 
 
+def _format_slot_12h(dt: datetime.datetime) -> str:
+    # Formats a slot as a 12-hour clock string (e.g. "5:00 PM") for natural spoken replies.
+    hour = dt.hour % 12 or 12
+    suffix = "AM" if dt.hour < 12 else "PM"
+    return f"{hour}:{dt.minute:02d} {suffix}"
+
+
 def parse_start_time(start_str: str, tz: ZoneInfo) -> datetime.datetime:
     # Parses an ISO format or YYYY-MM-DD HH:MM string into a timezone-aware datetime.
     clean = start_str.strip().replace(" ", "T")
@@ -218,16 +298,21 @@ def execute_tool_call(
 
     try:
         if tool_name == "check_availability":
-            service = args.get("service")
-            date_str = args.get("date")
-            if not service or not date_str:
-                return json.dumps({"ok": False, "error": "missing_arguments", "message": "Both service and date are required."})
-            slots = do_check_availability(config, service, date_str, now, business_id=business_id, conn=conn)
+            try:
+                parsed = CheckAvailabilityArgs.model_validate(args)
+            except ValidationError as exc:
+                return json.dumps({"ok": False, "error": "missing_arguments", "message": str(exc.errors()[0]["msg"])})
+            slots = do_check_availability(config, parsed.service, parsed.date, now, business_id=business_id, conn=conn)
+            slots_12h = [_format_slot_12h(s) for s in slots]
             return json.dumps({
                 "ok": True,
-                "service": service,
-                "date": date_str,
+                "service": parsed.service,
+                "date": parsed.date,
                 "available_slots": [s.strftime("%Y-%m-%d %H:%M") for s in slots],
+                # Human-readable 12-hour list: the voice model misreads bare 24h HH:MM lists.
+                "available_slots_12h": ", ".join(slots_12h),
+                "available_slots_12h_list": slots_12h,
+                "note": "Speak times in 12-hour format using available_slots_12h.",
             })
 
         if tool_name == "book":
@@ -244,32 +329,54 @@ def execute_tool_call(
                 })
 
             try:
-                start_dt = parse_start_time(str(args["start"]), tz)
+                parsed_book = BookArgs.model_validate(args)
+            except ValidationError as exc:
+                return json.dumps({"ok": False, "error": "invalid_input", "message": str(exc.errors()[0]["msg"])})
+
+            try:
+                start_dt = parse_start_time(parsed_book.start, tz)
             except (ValueError, TypeError):
                 return json.dumps({"ok": False, "error": "invalid_input", "message": "Unable to parse start timestamp format."})
 
+            scoped_biz = resolve_business_id(config, business_id)
+            idem_key = build_booking_idempotency_key(
+                business_id=scoped_biz,
+                service=parsed_book.service,
+                start_iso=start_dt.isoformat(),
+                phone=parsed_book.phone,
+                call_id=str((call_context or {}).get("call_id") or "") or None,
+                explicit_key=parsed_book.idempotency_key,
+            )
+
             res = do_book(
                 config,
-                str(args["service"]),
+                parsed_book.service,
                 start_dt,
-                str(args["name"]),
-                str(args["phone"]),
+                parsed_book.name,
+                parsed_book.phone,
                 now,
                 business_id=business_id,
                 conn=conn,
+                idempotency_key=idem_key,
             )
             if res.ok:
-                return json.dumps({"ok": True, "appointment_id": res.appointment_id})
+                return json.dumps({
+                    "ok": True,
+                    "appointment_id": res.appointment_id,
+                    "idempotency_key": idem_key,
+                    "idempotent_replay": res.idempotent_replay,
+                })
             return json.dumps({"ok": False, "error": res.error})
 
         if tool_name == "cancel":
-            appt_id = args.get("appointment_id")
-            if appt_id is None or not isinstance(appt_id, int) or isinstance(appt_id, bool):
+            try:
+                parsed_cancel = CancelArgs.model_validate(args)
+            except ValidationError:
                 return json.dumps({"ok": False, "error": "invalid_input", "message": "An integer appointment_id is required."})
             # Scope cancellation to the receptionist's own business so callers cannot cancel
             # another business's appointment by guessing sequential IDs.
             scoped_business_id = resolve_business_id(config, business_id)
-            cancel_res = do_cancel(appt_id, conn=conn, business_id=scoped_business_id)
+            cancel_res = do_cancel(parsed_cancel.appointment_id, conn=conn, business_id=scoped_business_id)
             return json.dumps({"ok": cancel_res.ok, "status": cancel_res.status})
 
         if tool_name == "handoff":

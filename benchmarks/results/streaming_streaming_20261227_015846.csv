@@ -1,0 +1,11 @@
+clip,mode,run,response_ms,hangover_ms,stt_ms,llm_ms,tts_first_chunk_ms
+en_info_hours.wav,streaming,1,1881.7,500.0,269.5,1609.0,1609.0
+en_info_hours.wav,streaming,2,2224.9,500.0,491.3,1733.6,1733.6
+en_info_hours.wav,streaming,3,2144.7,500.0,499.4,1645.2,1645.2
+en_info_hours.wav,streaming,4,2157.6,500.0,403.3,1754.3,1754.3
+en_info_hours.wav,streaming,5,1985.4,500.0,497.7,1487.7,1487.7
+en_info_hours.wav,streaming,6,2209.2,500.0,489.3,1719.8,1719.8
+en_info_hours.wav,streaming,7,2070.1,500.0,454.5,1615.5,1615.5
+en_info_hours.wav,streaming,8,2400.5,500.0,526.0,1874.4,1874.4
+en_info_hours.wav,streaming,9,2172.6,500.0,418.2,1754.3,1754.3
+en_info_hours.wav,streaming,10,2060.3,500.0,495.8,1564.5,1564.5

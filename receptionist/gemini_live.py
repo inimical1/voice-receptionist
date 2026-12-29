@@ -118,6 +118,8 @@ class GeminiLiveSession:
         self._user_buf = ""
         self._agent_buf = ""
         self._out_buf = bytearray()
+        self._audio_in_bytes = 0
+        self._audio_out_bytes = 0
 
     async def set_state(self, new_state: str) -> None:
         # Broadcasts call state transitions to the connected UI transport.
@@ -224,6 +226,8 @@ class GeminiLiveSession:
             return
 
         self._last_frame_ts = time.monotonic()
+        self._audio_in_bytes += len(data)
+        telemetry.record_audio_chunk(self.call_id, data)
         if compute_rms(data) >= 700.0:
             self._last_user_speech_ts = self._last_frame_ts
             self._awaiting_first_audio = True
@@ -354,6 +358,14 @@ class GeminiLiveSession:
                         else 0.0
                     )
                     telemetry.record_timing(self.call_id, response_ms)
+                    telemetry.record_turn_trace(
+                        self.call_id,
+                        llm_first_token_ms=response_ms,
+                        llm_ms=response_ms,
+                        tool_ms=float(self.call_context.get("last_turn_tool_ms") or 0.0),
+                        response_ms=response_ms,
+                    )
+                    self.call_context["last_turn_tool_ms"] = 0.0
                     await self.set_state("agent_speaking")
                     await self.websocket.send_json({
                         "type": "timing",
@@ -364,6 +376,8 @@ class GeminiLiveSession:
                         "response_ms": round(response_ms, 1),
                     })
 
+                self._audio_out_bytes += len(pcm_16k)
+                telemetry.record_audio_chunk(self.call_id, pcm_16k)
                 self._out_buf.extend(pcm_16k)
                 while len(self._out_buf) >= OUT_CHUNK_BYTES:
                     chunk = bytes(self._out_buf[:OUT_CHUNK_BYTES])
@@ -398,6 +412,7 @@ class GeminiLiveSession:
             name = fc.get("name", "")
             args_dict = fc.get("args") or {}
             args_json = json.dumps(args_dict)
+            t0 = time.monotonic()
             result_str = await asyncio.to_thread(
                 execute_tool_call,
                 name,
@@ -408,13 +423,18 @@ class GeminiLiveSession:
                 None,
                 self.call_context,
             )
+            tool_ms = round((time.monotonic() - t0) * 1000.0, 1)
+            self.call_context["last_turn_tool_ms"] = round(
+                float(self.call_context.get("last_turn_tool_ms") or 0.0) + tool_ms, 1
+            )
             ok, summary = format_tool_summary(name, args_json, result_str)
-            telemetry.record_tool(self.call_id, name, ok, summary)
+            telemetry.record_tool(self.call_id, name, ok, summary, latency_ms=tool_ms)
             await self.websocket.send_json({
                 "type": "tool",
                 "name": name,
                 "ok": ok,
                 "summary": summary,
+                "latency_ms": tool_ms,
                 "arguments": args_json,
                 "result": result_str,
             })
@@ -476,5 +496,13 @@ class GeminiLiveSession:
             except Exception:
                 pass
             self._ws = None
+        telemetry.record_usage(
+            self.call_id,
+            stt_seconds=self._audio_in_bytes / 32000.0,
+            stt_provider="gemini_live",
+            tts_audio_seconds=self._audio_out_bytes / 32000.0,
+            tts_provider="gemini_live",
+            llm_model=self.model,
+        )
         telemetry.end_call(self.call_id)
         await self.set_state("idle")

@@ -1,15 +1,48 @@
-"""Voice Activity Detection (VAD) and turn-demarcation state machine for 16kHz audio."""
+"""Voice Activity Detection (VAD), Silero ONNX VAD, and semantic endpointing for 16kHz audio."""
 import logging
 import math
 import os
+import re
 import struct
 import time
 from enum import Enum
+from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 logger = logging.getLogger("receptionist.vad")
 
 FRAME_MS = 20
+DEFAULT_SILERO_MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "silero_vad.onnx"
+
+# Trailing hesitations, fillers, conjunctions, and prepositions that indicate the caller is pausing to think.
+_INCOMPLETE_ENDINGS = (
+    "uh", "uhh", "uhhh", "um", "umm", "ummm", "er", "err", "hmm", "hm",
+    "wait", "hold on", "one second", "one moment", "let me check", "let me see",
+    "actually", "basically", "like", "so", "and", "or", "but", "because",
+    "for", "at", "on", "to", "with", "about", "my", "the", "a", "an",
+    "ek minute", "ruko", "haan toh", "matlab", "ஒரு நிமிடம்",
+)
+_COMPLETE_PUNCT = (".", "?", "!", "।")
+
+
+def is_utterance_incomplete(partial_transcript: str) -> bool:
+    # Heuristic semantic endpointing check: returns True when the caller paused mid-thought.
+    text = (partial_transcript or "").strip()
+    if not text:
+        return False
+    if text.endswith(("...", "…", ",", "-", "—")):
+        return True
+    if text.endswith(_COMPLETE_PUNCT):
+        return False
+    lowered = re.sub(r"[^\w\s\u0900-\u097f\u0b80-\u0bff]+$", "", text.lower()).strip()
+    if not lowered:
+        return False
+    for phrase in _INCOMPLETE_ENDINGS:
+        if lowered == phrase or lowered.endswith(f" {phrase}"):
+            return True
+    return False
 
 
 def is_vad_debug_enabled() -> bool:
@@ -167,7 +200,14 @@ class VoiceActivityDetector:
                 event.value,
             )
 
-    def process_frame(self, pcm_bytes: bytes) -> tuple[VADEvent, bytes | None]:
+    def effective_hangover_frames(self, partial_transcript: str = "") -> int:
+        # Extends silence hangover when semantic endpointing detects a mid-thought pause ("uhh...", "let me check").
+        if is_utterance_incomplete(partial_transcript):
+            extra_frames = max(1, math.ceil(700 / FRAME_MS))
+            return self.hangover_frames + extra_frames
+        return self.hangover_frames
+
+    def process_frame(self, pcm_bytes: bytes, partial_transcript: str = "") -> tuple[VADEvent, bytes | None]:
         # Evaluates a 20ms PCM frame and yields VAD state transitions alongside buffered speech.
         self.frame_count += 1
         rms = compute_rms(pcm_bytes)
@@ -205,7 +245,7 @@ class VoiceActivityDetector:
 
         if self.is_speech_active:
             self.audio_buffer.extend(pcm_bytes)
-            if self.consecutive_silence >= self.hangover_frames:
+            if self.consecutive_silence >= self.effective_hangover_frames(partial_transcript):
                 self.is_speech_active = False
                 completed_audio = bytes(self.audio_buffer)
                 self.audio_buffer.clear()
@@ -233,6 +273,136 @@ class VoiceActivityDetector:
         self.audio_buffer.clear()
 
 
+class SileroVAD(VoiceActivityDetector):
+    """Neural Silero VAD v5 (ONNX Runtime, 16 kHz) with sustained-speech barge-in and semantic endpointing."""
+
+    _SILERO_WINDOW = 512  # 32 ms at 16 kHz
+    _SILERO_CONTEXT = 64
+
+    def __init__(
+        self,
+        model_path: str | Path | None = None,
+        speech_prob_threshold: float = 0.5,
+        barge_in_prob_threshold: float = 0.65,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        import onnxruntime as ort
+
+        resolved = Path(model_path or os.environ.get("SILERO_MODEL_PATH") or DEFAULT_SILERO_MODEL_PATH)
+        if not resolved.exists():
+            raise FileNotFoundError(f"Silero VAD model not found at {resolved}")
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 1
+        opts.inter_op_num_threads = 1
+        self._session = ort.InferenceSession(str(resolved), sess_options=opts, providers=["CPUExecutionProvider"])
+        self.speech_prob_threshold = speech_prob_threshold
+        self.barge_in_prob_threshold = barge_in_prob_threshold
+        self._sr = np.array(16000, dtype=np.int64)
+        self._state = np.zeros((2, 1, 128), dtype=np.float32)
+        self._context = np.zeros((1, self._SILERO_CONTEXT), dtype=np.float32)
+        self._sample_buf = np.zeros(0, dtype=np.float32)
+        self.last_prob: float = 0.0
+
+    def _infer_prob(self, pcm_bytes: bytes) -> float:
+        # Feeds 16 kHz PCM16 bytes through Silero 512-sample windows and returns latest speech probability.
+        if not pcm_bytes:
+            return self.last_prob
+        samples = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+        self._sample_buf = np.concatenate([self._sample_buf, samples])
+        while len(self._sample_buf) >= self._SILERO_WINDOW:
+            chunk = self._sample_buf[: self._SILERO_WINDOW].reshape(1, self._SILERO_WINDOW)
+            self._sample_buf = self._sample_buf[self._SILERO_WINDOW :]
+            inp = np.concatenate([self._context, chunk], axis=1)
+            out, self._state = self._session.run(
+                None,
+                {"input": inp, "state": self._state, "sr": self._sr},
+            )
+            self._context = chunk[:, -self._SILERO_CONTEXT :]
+            self.last_prob = float(out[0, 0])
+        return self.last_prob
+
+    def process_barge_in_frame(self, pcm_bytes: bytes) -> str | None:
+        # Uses Silero speech probability + energy floor to reject noise/echo/backchannels during playback.
+        self.frame_count += 1
+        rms = compute_rms(pcm_bytes)
+        prob = self._infer_prob(pcm_bytes)
+        self.last_rms = rms
+        self.last_threshold = self.barge_in_prob_threshold
+        is_speech = prob >= self.barge_in_prob_threshold and rms >= self.barge_in_threshold
+
+        if is_speech:
+            self.barge_in_speech_frames += 1
+            self.last_speech_frames = self.barge_in_speech_frames
+            self.last_speech_time = time.monotonic()
+            speech_ms = self.barge_in_speech_frames * FRAME_MS
+            if self.barge_in_speech_frames >= self.barge_in_frames and (
+                speech_ms > self.backchannel_max_ms or self.backchannel_max_ms == 0
+            ):
+                self.is_ducked = False
+                return "barge_in"
+            if self.duck_enabled and not self.is_ducked and self.barge_in_speech_frames >= self.duck_frames:
+                self.is_ducked = True
+                return "duck"
+            return None
+
+        if self.barge_in_speech_frames > 0:
+            speech_ms = self.barge_in_speech_frames * FRAME_MS
+            if speech_ms <= max(self.backchannel_max_ms, self.barge_in_ms):
+                self.backchannel_ignored_count += 1
+        self.barge_in_speech_frames = 0
+        if self.is_ducked:
+            self.is_ducked = False
+            return "unduck"
+        return None
+
+    def process_frame(self, pcm_bytes: bytes, partial_transcript: str = "") -> tuple[VADEvent, bytes | None]:
+        # Runs Silero neural speech detection with semantic hangover endpointing.
+        self.frame_count += 1
+        rms = compute_rms(pcm_bytes)
+        prob = self._infer_prob(pcm_bytes)
+        self.last_rms = rms
+        self.last_threshold = self.speech_prob_threshold
+
+        if prob >= self.speech_prob_threshold:
+            self.consecutive_speech += 1
+            self.consecutive_silence = 0
+            self.last_speech_frames = self.consecutive_speech
+            self.last_speech_time = time.monotonic()
+
+            if not self.is_speech_active:
+                if self.consecutive_speech >= self.min_speech_frames:
+                    self.is_speech_active = True
+                    self.audio_buffer.extend(pcm_bytes)
+                    return VADEvent.SPEECH_START, None
+                return VADEvent.SILENCE, None
+
+            self.audio_buffer.extend(pcm_bytes)
+            return VADEvent.SPEECH_CONTINUE, None
+
+        self.consecutive_silence += 1
+        self.consecutive_speech = 0
+
+        if self.is_speech_active:
+            self.audio_buffer.extend(pcm_bytes)
+            if self.consecutive_silence >= self.effective_hangover_frames(partial_transcript):
+                self.is_speech_active = False
+                completed_audio = bytes(self.audio_buffer)
+                self.audio_buffer.clear()
+                self.consecutive_silence = 0
+                return VADEvent.SPEECH_END, completed_audio
+            return VADEvent.SPEECH_CONTINUE, None
+
+        return VADEvent.SILENCE, None
+
+    def reset(self) -> None:
+        super().reset()
+        self._state = np.zeros((2, 1, 128), dtype=np.float32)
+        self._context = np.zeros((1, self._SILERO_CONTEXT), dtype=np.float32)
+        self._sample_buf = np.zeros(0, dtype=np.float32)
+        self.last_prob = 0.0
+
+
 def create_vad(mode: str | None = None) -> VoiceActivityDetector:
     # Builds the configured VAD backend from env vars or live settings.yaml defaults.
     cfg: dict = {}
@@ -253,18 +423,17 @@ def create_vad(mode: str | None = None) -> VoiceActivityDetector:
         "duck_ms": _env_int("DUCK_MS", int(cfg.get("duck_ms", 120))),
     }
 
-    if selected == "webrtc":
+    if selected == "silero":
+        try:
+            return SileroVAD(**common_kwargs)
+        except Exception as exc:
+            logger.warning("Silero ONNX VAD unavailable (%s); falling back to energy VAD.", exc)
+    elif selected == "webrtc":
         try:
             import webrtcvad  # noqa: F401
             logger.warning("WebRTC VAD adapter requested but not yet enabled; falling back to energy VAD.")
         except ImportError:
             logger.warning("VAD_MODE=webrtc requires optional package 'webrtcvad-wheels'; falling back to energy VAD.")
-    elif selected == "silero":
-        try:
-            import onnxruntime  # noqa: F401
-            logger.warning("Silero ONNX VAD adapter requested but not yet enabled; falling back to energy VAD.")
-        except ImportError:
-            logger.warning("VAD_MODE=silero requires optional package 'onnxruntime'; falling back to energy VAD.")
     elif selected != "energy":
         logger.warning("Unknown VAD_MODE=%r; falling back to energy VAD.", selected)
 

@@ -1,0 +1,12 @@
+id: 01_simple_booking_en
+title: Simple booking in English
+language: en
+simulated_now: "2026-12-27T10:00:00+05:30"
+caller_turns:
+  - "Hi, I'd like to book a Haircut for tomorrow at 5 pm."
+  - "Yes, 5 pm is fine. My name is Asha and my phone number is 9876543210. Please book it."
+  - "Yes, I confirm. Please go ahead and book it."
+expected:
+  bookings:
+    - {service: Haircut, date: "2026-12-28", time: "17:00"}
+  handoff: false

@@ -1,0 +1,34 @@
+{
+  "model": "sarvam-105b-conversations",
+  "results": [
+    {
+      "scenario_id": "05_taken_slot_offtopic",
+      "correct": true,
+      "booking_ok": true,
+      "no_extra_ok": true,
+      "invented_ok": true,
+      "handoff_ok": true,
+      "price_mentioned_ok": true,
+      "script_ok": true,
+      "expected_bookings": [],
+      "actual_bookings": [],
+      "invented_times": [],
+      "invented_prices": [],
+      "said_times": [
+        "17:00",
+        "18:30"
+      ],
+      "said_prices": [],
+      "tools": [
+        "check_availability",
+        "handoff"
+      ],
+      "replies": [
+        "Sorry, we don't have a 5 pm slot tomorrow. The available times are 6:30 pm or earlier. Would 6:30 pm work for you?",
+        "Let me connect you with a member of the salon team who can help with that.",
+        "No problem! Would you like to book the Hair colour for tomorrow at 6:30 pm instead?"
+      ],
+      "run": 1
+    }
+  ]
+}

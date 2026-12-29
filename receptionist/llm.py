@@ -9,6 +9,8 @@ from typing import Any
 
 import httpx
 
+from receptionist.http_retry import request_with_retry
+
 
 class LLMError(Exception):
     """Raised when an LLM API call fails or returns an error."""
@@ -29,6 +31,7 @@ class ToolCall:
 class LLMResponse:
     content: str | None
     tool_calls: list[ToolCall] = field(default_factory=list)
+    usage: dict[str, int] = field(default_factory=dict)
 
 
 class MockLLMClient:
@@ -171,6 +174,21 @@ class LLMClient:
         self._mock = MockLLMClient() if not self.base_url else None
         self._client: httpx.Client | None = None
         self._async_client: httpx.AsyncClient | None = None
+        # Usage from the most recent call and running totals for the lifetime of this client.
+        self.last_usage: dict[str, int] = {}
+        self.usage_totals: dict[str, int] = {"prompt_tokens": 0, "completion_tokens": 0}
+
+    def _record_usage(self, data: dict[str, Any] | None) -> None:
+        # Stores token counts reported by the provider when present in a response.
+        usage = (data or {}).get("usage") if isinstance(data, dict) else None
+        if not isinstance(usage, dict):
+            return
+        prompt = int(usage.get("prompt_tokens") or 0)
+        completion = int(usage.get("completion_tokens") or 0)
+        if prompt or completion:
+            self.last_usage = {"prompt_tokens": prompt, "completion_tokens": completion}
+            self.usage_totals["prompt_tokens"] += prompt
+            self.usage_totals["completion_tokens"] += completion
 
     def _get_client(self) -> httpx.Client:
         # Lazily creates and reuses a keep-alive HTTP client.
@@ -234,7 +252,9 @@ class LLMClient:
             "messages": messages,
             "max_tokens": int(os.environ.get("LLM_MAX_TOKENS", "140")),
             "stream": True,
+            "stream_options": {"include_usage": True},
         }
+        self.last_usage = {}
         if self.model == "sarvam-105b" and "sarvam.ai" in self.base_url:
             payload["reasoning_effort"] = None
         if tools:
@@ -257,6 +277,8 @@ class LLMClient:
                         chunk = json.loads(data_str)
                     except json.JSONDecodeError:
                         continue
+                    if chunk.get("usage"):
+                        self._record_usage(chunk)
                     choices = chunk.get("choices") or []
                     if not choices:
                         continue
@@ -306,7 +328,7 @@ class LLMClient:
             payload["tool_choice"] = "auto"
 
         try:
-            response = self._get_client().post(url, headers=headers, json=payload)
+            response = request_with_retry(self._get_client(), "POST", url, headers=headers, json=payload)
             response.raise_for_status()
             data = response.json()
         except httpx.HTTPStatusError as exc:
@@ -316,6 +338,7 @@ class LLMClient:
         except Exception as exc:
             raise LLMError(f"Unexpected LLM error: {exc}") from exc
 
+        self.last_usage = {}
         try:
             choice = data["choices"][0]["message"]
             content = choice.get("content")
@@ -328,6 +351,7 @@ class LLMClient:
                 )
                 for rt in raw_tools
             ]
-            return LLMResponse(content=content, tool_calls=tool_calls)
+            self._record_usage(data)
+            return LLMResponse(content=content, tool_calls=tool_calls, usage=dict(self.last_usage))
         except (KeyError, IndexError, TypeError) as exc:
             raise LLMError(f"Malformed LLM API response format: {exc}") from exc

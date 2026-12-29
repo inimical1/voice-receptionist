@@ -1,0 +1,8 @@
+{
+  "attempts": 20,
+  "ok_responses": 1,
+  "slot_taken_responses": 19,
+  "other_errors": [],
+  "rows_in_db": 1,
+  "double_bookings": 0
+}

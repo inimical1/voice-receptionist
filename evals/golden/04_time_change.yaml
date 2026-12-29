@@ -1,0 +1,12 @@
+id: 04_time_change
+title: Caller changes the time mid-call from 4 to 6
+language: en
+simulated_now: "2026-12-27T10:00:00+05:30"
+caller_turns:
+  - "I'd like to book a Manicure for tomorrow at 4."
+  - "No wait, make it 6. My name is Priya and my phone number is 9876543213. Please book it."
+  - "Yes, 6 is fine. Please confirm and book it."
+expected:
+  bookings:
+    - {service: Manicure, date: "2026-12-28", time: "18:00"}
+  handoff: false

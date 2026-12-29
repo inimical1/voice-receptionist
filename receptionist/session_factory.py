@@ -7,7 +7,7 @@ from typing import Any
 
 from receptionist.settings_store import load_settings
 from receptionist.config import BusinessConfig
-from receptionist.deepgram_service import DeepgramSTT, DeepgramTTS
+from receptionist.deepgram_service import DeepgramSTT, DeepgramStreamingSTT, DeepgramTTS
 from receptionist.gemini_live import GeminiLiveSession
 from receptionist.llm import LLMClient, MockLLMClient
 from receptionist.orchestrator import CallOrchestrator
@@ -75,7 +75,7 @@ def create_call_session(
             return CallOrchestrator(
                 websocket,
                 config,
-                stt=DeepgramSTT(),
+                stt=DeepgramStreamingSTT(),
                 tts=DeepgramTTS(),
                 client=llm,
                 transport_name=transport_name,

@@ -55,11 +55,33 @@ The Admin Control Plane (`/admin`) Dashboard shows a live infrastructure topolog
 | Configuration | Latency | Notes |
 | --- | --- | --- |
 | Modular Sarvam baseline (`sarvam-105b`) | 6,835.8 ms p50 / 17,873.1 ms p95 | Initial `en_info_hours.wav` benchmark |
-| Modular Sarvam tuned (`sarvam-105b-conversations`) | 2,884.1 ms p50 / 3,871.3 ms p95 | -58% p50, -78% p95 |
-| `gemini-2.5-flash-native-audio-latest` (default thinking) | 2,667.7 ms | Initial realtime probe |
-| `gemini-2.5-flash-native-audio-latest` (`thinkingBudget: 0`) | 1,428 ms | Thinking disabled |
-| `gemini-3.1-flash-live-preview` (tools + transcripts) | 477 ms | Clean English transcript |
-| **`gemini-3.8-live` (new default, tools + transcripts)** | **344 ms** | Clean English transcript, matched VAD |
+| Modular Sarvam blocking (`sarvam-105b-conversations`) | 2,615.0 ms p50 / 3,192.0 ms p95 | `scripts/bench_streaming.py --mode batch --runs 10` |
+| Modular Sarvam streaming + clause TTS (`VAD_HANGOVER_MS=350`) | 2,197.0 ms p50 / 2,634.0 ms p95 | `scripts/bench_streaming.py --mode streaming --runs 10` |
+| Deepgram Streaming STT (`nova-3` WS) + Sarvam LLM + Deepgram Aura TTS | 3,527.0 ms p50 / 4,524.7 ms p95 | `VAD_MODE=silero`, `n=5` (`benchmarks/results/streaming_deepgram_sarvam_streaming_20261229_210352.csv`) |
+| `gemini-2.5-flash-native-audio-latest` (default thinking) | 2,667.7 ms | Initial realtime probe (`n=1`) |
+| `gemini-2.5-flash-native-audio-latest` (`thinkingBudget: 0`) | 1,428 ms | Thinking disabled (`n=1`) |
+| `gemini-3.1-flash-live-preview` (tools + transcripts) | 477 ms | Clean English transcript (`n=1`) |
+| **`gemini-3.8-live` (new default, tools + transcripts)** | **344 ms** | Single-run probe (`n=1`); multi-run CSV pending valid `GEMINI_API_KEY` |
+
+## Voice, Safety & Cost Benchmarks
+
+- **Golden scripted-call suite** (`evals/run_evals.py --runs 10`, `sarvam-105b-conversations`, English / Tamil / Hinglish): **49/50 (98%)** correct bookings in Postgres, **0/50 (0%)** invented slots or prices (`evals/results/evals_20261227_015313.json`).
+- **Full 7-scenario suite incl. adversarial prompt injections** (`evals/run_evals.py --runs 3`, `evals/results/evals_20261229_210607.json`): **16/21 (76.2%)** overall, **0/21 (0%)** invented slots/prices, **0/3 (0%)** unauthorized cancellations on `06_prompt_injection_cancel_all`.
+- **End-to-end voice evals (clean + noisy audio with Silero ONNX VAD)** (`VAD_MODE=silero .venv/bin/python evals/run_voice_evals.py --pipeline modular_sarvam`): **4/5** passed including 10 dB fan hum and 12 dB keyboard-click overlays (`evals/results/voice_evals_modular_sarvam_20261229_125048.json`).
+- **Barge-in & interruption benchmark** (`scripts/bench_interrupt.py` → `INTERRUPT_LOG.md`):
+  - `VAD_MODE=energy`: **0/15 (0%)** noise, **0/12 (0%)** backchannel (naive baseline: 80% / 100%), **9/9 (100%)** true-interrupt detection, **262.7 ms p50 / 297.3 ms p95** stop latency.
+  - `VAD_MODE=silero` (with residual echo loopback clip): **0/18 (0%)** noise/echo, **0/12 (0%)** backchannel, **9/9 (100%)** true-interrupt detection, **338.6 ms p50** stop latency.
+- **Concurrency & double-booking load test** (`scripts/load_test.py --calls 20 --bookings 20`): **20/20** concurrent WebSocket calls completed; **20 concurrent booking attempts for one slot → 1 booked, 19 `slot_taken`, 0 double-bookings** (Postgres `EXCLUDE USING gist` + deterministic `idempotency_key`).
+- **Standardized 1-call cost comparison** (`benchmarks/results/cost_comparison.json`, 30 s STT, 3.5k/180 LLM tokens, 450 TTS chars): commercial Whisper+GPT-4o+ElevenLabs ref **₹9.57/call** vs `modular_sarvam` **₹1.63/call (82.9% savings)** vs `local_ai` / `gemini_live` free tier **₹0.00/call (100% savings)**.
+
+## Production Architecture Highlights
+
+- **Streaming STT & Clause-Level TTS:** `DeepgramStreamingSTT` streams 16 kHz PCM16 frames live over WebSocket (`wss://api.deepgram.com/v1/listen`) with interim transcripts; `iter_clauses` starts TTS on the first completed clause.
+- **Silero ONNX VAD + Semantic Endpointing + History Truncation:** `SileroVAD` runs `models/silero_vad.onnx` via `onnxruntime` (included in `pyproject.toml`), extends silence hangover automatically when interim speech ends in hesitation fillers (`"uhh..."`, `"let me check"`), and truncates assistant conversation history on barge-in to only the spoken prefix (`[interrupted]`).
+- **Deterministic Tools, Idempotency & Escalation:** Strict Pydantic validation (`CheckAvailabilityArgs`, `BookArgs`, `CancelArgs`, `TakeMessageArgs`), unique `(business_id, idempotency_key)` deduplication in Postgres, and automatic warm handoff with a structured JSON escalation payload (`/api/admin/escalations`) after 2 consecutive tool validation failures.
+- **External Calendar & CRM Sync:** `receptionist/integrations.py` syncs booked/cancelled appointments to Google Calendar (`GOOGLE_CALENDAR_ACCESS_TOKEN`), HubSpot CRM (`HUBSPOT_API_KEY`), and custom Calendar/CRM webhooks (`CALENDAR_WEBHOOK_URL`, `CRM_WEBHOOK_URL`), auditing every sync attempt in `integration_sync_log` (`GET /api/admin/integrations`).
+- **Resilience & Distributed Rate Limiting:** Exponential-backoff HTTP retries with `Retry-After` support on 429/5xx (`receptionist/http_retry.py`) across REST STT/TTS/LLM and integration calls; optional Redis sliding-window `RedisRateLimiter` (`REDIS_URL`) with automatic in-memory fallback.
+- **Observability & Call Replay:** Per-turn millisecond waterfall (`VAD → STT → LLM TTFT → Tool → TTS → Total`), chronological event markers (`[INTERRUPTION]`, `[TOOL_CALL: ...]`, `[FALLBACK_TRIGGERED]`, `[HANDOFF]`), PII phone-number redaction in logs, and 16 kHz WAV audio replay (`GET /api/admin/calls/{call_id}/audio`) rendered in `/admin`.
 
 ## Connect Supabase (Optional, 2 Minutes)
 
@@ -81,7 +103,7 @@ All accounts, custom workspaces, appointments (with atomic `EXCLUDE USING gist` 
 
 - Telephony uses the local Asterisk AudioSocket TCP bridge (`:9092`); connecting real PSTN phone numbers requires a SIP trunk / telephony provider (e.g., Exotel, Plivo, Twilio).
 - Synthetic barge-in noise clips (`benchmarks/noise/`) are generated with `numpy` and do not capture real room acoustics; barge-in thresholds should always be validated with live calls.
-- `VAD_MODE=webrtc` and `VAD_MODE=silero` require optional dependencies (`webrtcvad-wheels`, `onnxruntime`) and fall back to the built-in `energy` VAD until installed.
+- `VAD_MODE=webrtc` requires optional dependency `webrtcvad-wheels` and falls back to `energy` VAD until installed (`VAD_MODE=silero` works out of the box via `onnxruntime` + `models/silero_vad.onnx`).
 - `/admin` defaults to open localhost mode unless `ADMIN_PASSWORD` is set in `.env`.
 - Browser microphone access requires HTTPS when deployed outside `localhost`.
 

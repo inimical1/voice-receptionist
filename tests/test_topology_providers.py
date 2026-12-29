@@ -172,5 +172,5 @@ def test_session_factory_enforces_disabled_provider(monkeypatch: pytest.MonkeyPa
     )
     session = create_call_session(transport, cfg)
     assert type(session).__name__ == "CallOrchestrator"
-    assert type(session.stt).__name__ == "DeepgramSTT"
+    assert type(session.stt).__name__ in {"DeepgramSTT", "DeepgramStreamingSTT"}
     assert type(session.tts).__name__ == "DeepgramTTS"

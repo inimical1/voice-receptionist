@@ -462,17 +462,53 @@
   }
 
   function showCallDetail(call) {
-    // Displays transcript lines and tool calls for a selected call.
+    // Displays audio replay, per-turn latency waterfall, interleaved event markers, transcript, and handoff payload.
     const box = document.getElementById("call-detail");
     box.innerHTML = "";
     box.classList.remove("hidden");
-    box.appendChild(el("strong", `Transcript — ${call.call_id} (${call.transport})`));
-    if (!(call.transcript || []).length) {
-      box.appendChild(el("p", "No transcript lines captured for this call.", "muted"));
-    } else {
-      call.transcript.forEach((t) => {
-        box.appendChild(el("div", `[${t.role}] ${t.text}`, "transcript-line"));
+    box.appendChild(el("strong", `Call Trace & Replay — ${call.call_id} (${call.transport})`));
+
+    if (call.recording_path) {
+      const audioWrap = el("div", "", "transcript-line");
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.preload = "none";
+      audio.src = `/api/admin/calls/${encodeURIComponent(call.call_id)}/audio`;
+      audioWrap.appendChild(audio);
+      box.appendChild(audioWrap);
+    }
+
+    const traces = call.turn_traces || [];
+    if (traces.length) {
+      box.appendChild(el("div", "Per-Turn Latency Waterfall (ms):", "muted"));
+      traces.forEach((tr) => {
+        const line = `Turn ${tr.turn}: VAD ${tr.hangover_ms}ms → STT ${tr.stt_ms}ms → LLM TTFT ${tr.llm_first_token_ms}ms → Tool ${tr.tool_ms || 0}ms → TTS ${tr.tts_first_chunk_ms}ms | Total ${tr.response_ms}ms`;
+        box.appendChild(el("div", line, "transcript-line"));
       });
+    }
+
+    const timeline = [];
+    (call.transcript || []).forEach((t) => {
+      timeline.push({ ts: t.ts || "", text: `[${t.role}] ${t.text}` });
+    });
+    (call.events || []).forEach((ev) => {
+      const lat = ev.latency_ms != null ? ` (${ev.latency_ms}ms)` : "";
+      timeline.push({ ts: ev.ts || "", text: `${ev.marker}${lat} ${ev.detail || ""}`.trim() });
+    });
+    timeline.sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+
+    if (!timeline.length) {
+      box.appendChild(el("p", "No transcript or event markers captured for this call.", "muted"));
+    } else {
+      timeline.forEach((item) => {
+        box.appendChild(el("div", item.text, "transcript-line"));
+      });
+    }
+
+    if (call.handoff_payload) {
+      box.appendChild(el("div", "Structured Handoff Payload:", "muted"));
+      const pre = el("pre", JSON.stringify(call.handoff_payload, null, 2), "code-box");
+      box.appendChild(pre);
     }
   }
 

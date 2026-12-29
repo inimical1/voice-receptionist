@@ -108,6 +108,16 @@ def percentile(values: list[float], pct: float) -> float:
     return ordered[lo] + (idx - lo) * (ordered[hi] - ordered[lo])
 
 
+def speech_onset_ms(frames: list[bytes], threshold: float) -> int:
+    # Returns the ms offset of the first frame whose RMS reaches the barge-in threshold.
+    from receptionist.vad import compute_rms
+
+    for idx, frame in enumerate(frames):
+        if compute_rms(frame) >= threshold:
+            return idx * 20
+    return 0
+
+
 async def run_single_injection(frames: list[bytes], offset_ms: int, config, vad_override: VoiceActivityDetector | None = None) -> tuple[bool, float | None, str, int, bool, int]:
     # Injects one clip into an active agent_speaking orchestrator and measures stop latency.
     transport = RecordingTransport()
@@ -230,6 +240,10 @@ async def main() -> int:
         cat = classify_clip(wav_path.name)
         for offset_ms in offsets:
             cancelled, stop_ms, reason, bc_ignored, ducked, unducks = await run_single_injection(frames, offset_ms, config)
+            onset = speech_onset_ms(frames, vad_sample.barge_in_threshold)
+            if stop_ms is not None:
+                # Measure from the first speech frame above threshold (excludes leading silence).
+                stop_ms = max(0.0, stop_ms - onset)
             by_cat[cat].append((cancelled, stop_ms))
             total_bc_ignored += bc_ignored
             total_ducks += 1 if ducked else 0

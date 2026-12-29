@@ -1,0 +1,6 @@
+clip,mode,run,response_ms,hangover_ms,stt_ms,llm_first_token_ms,llm_ms,tts_first_chunk_ms
+en_info_hours.wav,deepgram_sarvam:streaming,1,2665.6,185.6,690.1,580.0,1789.2,1157.4
+en_info_hours.wav,deepgram_sarvam:streaming,2,3828.1,187.8,943.3,794.1,2696.8,1894.3
+en_info_hours.wav,deepgram_sarvam:streaming,3,3527.0,184.3,693.6,609.6,2648.8,1433.8
+en_info_hours.wav,deepgram_sarvam:streaming,4,2697.5,181.0,823.3,612.0,1693.1,1044.5
+en_info_hours.wav,deepgram_sarvam:streaming,5,4698.8,181.8,931.4,960.0,3585.3,2624.6

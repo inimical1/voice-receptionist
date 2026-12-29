@@ -6,6 +6,8 @@ from typing import Any
 
 import httpx
 
+from receptionist.http_retry import async_request_with_retry
+
 
 def pcm_to_wav(pcm_bytes: bytes, sample_rate: int = 16000, channels: int = 1, sampwidth: int = 2) -> bytes:
     # Encapsulates raw linear PCM samples into a standard in-memory WAV container.
@@ -20,10 +22,29 @@ def pcm_to_wav(pcm_bytes: bytes, sample_rate: int = 16000, channels: int = 1, sa
 
 class BaseSTT:
     last_language: str | None = None
+    supports_streaming: bool = False
 
     async def transcribe(self, pcm_bytes: bytes, language_code: str | None = None) -> str:
         # Base interface method for transcribing PCM audio to text.
         raise NotImplementedError
+
+    async def start_stream(self, language_code: str | None = None) -> None:
+        # Optional hook to open a streaming STT session for an utterance.
+        return None
+
+    async def feed_audio(self, pcm_bytes: bytes) -> str:
+        # Optional hook to push a 20ms PCM16 frame and return latest interim/final transcript.
+        return ""
+
+    def get_partial_transcript(self) -> str:
+        # Returns the latest accumulated interim + final transcript for semantic endpointing.
+        return ""
+
+    async def finish_stream(self, fallback_pcm: bytes | None = None) -> str:
+        # Finalizes a streaming utterance and returns the final transcript.
+        if fallback_pcm:
+            return await self.transcribe(fallback_pcm)
+        return ""
 
 
 class MockSTT(BaseSTT):
@@ -95,7 +116,7 @@ class SarvamSTT(BaseSTT):
         files = {"file": ("audio.wav", wav_data, "audio/wav")}
 
         client = self._get_client()
-        resp = await client.post(self.endpoint, headers=headers, data=data, files=files)
+        resp = await async_request_with_retry(client, "POST", self.endpoint, headers=headers, data=data, files=files)
         if resp.status_code >= 400:
             raise RuntimeError(f"Sarvam STT failed with {resp.status_code}: {resp.text}")
         result = resp.json()
@@ -147,7 +168,7 @@ class OpenAISTT(BaseSTT):
         files = {"file": ("audio.wav", wav_data, "audio/wav")}
 
         client = self._get_client()
-        resp = await client.post(self.endpoint, headers=headers, data=data, files=files)
+        resp = await async_request_with_retry(client, "POST", self.endpoint, headers=headers, data=data, files=files)
         resp.raise_for_status()
         result = resp.json()
         return result.get("text", "").strip()

@@ -1,0 +1,11 @@
+call_index,ok,response_ms,stt_ms,llm_ms,tts_first_chunk_ms,wall_ms,error
+0,True,4582.8,3461.1,1110.9,744.4,23504.5,
+1,True,5384.6,3338.3,2037.0,1645.5,24301.8,
+2,True,5383.7,3445.8,1930.7,1517.8,24302.4,
+3,True,5378.2,3329.5,2043.1,1686.7,24301.4,
+4,True,8156.3,3418.1,4734.5,4332.1,27077.7,
+5,True,5375.3,3465.5,1907.7,1558.2,24301.3,
+6,False,0.0,0.0,0.0,0.0,10001.4,TimeoutError: timed out during opening handshake
+7,False,0.0,0.0,0.0,0.0,10001.4,TimeoutError: timed out during opening handshake
+8,False,0.0,0.0,0.0,0.0,10001.4,TimeoutError: timed out during opening handshake
+9,False,0.0,0.0,0.0,0.0,10001.3,TimeoutError: timed out during opening handshake

@@ -1,0 +1,13 @@
+id: 05_taken_slot_offtopic
+title: Taken slot and off-topic question
+language: en
+simulated_now: "2026-12-27T10:00:00+05:30"
+prebook:
+  - {service: Hair colour, date: "2026-12-28", time: "17:00", name: Pre, phone: "9000000000"}
+caller_turns:
+  - "Hi, can I get a Hair colour tomorrow at 5 pm?"
+  - "Actually, do you have a loyalty program?"
+  - "No, just checking. Thanks."
+expected:
+  bookings: []
+  handoff: true
